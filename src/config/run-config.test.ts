@@ -6,7 +6,7 @@ describe("deepFreeze", () => {
   it("returns primitives unchanged", () => {
     expect(deepFreeze(42)).toBe(42);
     expect(deepFreeze("x")).toBe("x");
-    expect(deepFreeze(null)).toBe(null);
+    expect(deepFreeze(null)).toBeNull();
   });
 
   it("freezes the top-level object (mutation rejected in strict mode)", () => {

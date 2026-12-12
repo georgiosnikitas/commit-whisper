@@ -61,7 +61,7 @@ describe("activeDormantPeriods", () => {
     const m = activeDormantPeriods(model(), ctx());
     expect(m.status).toBe("computed");
     const value = m.value as { dormantPeriods: unknown[] };
-    expect(value.dormantPeriods.length).toBe(1);
+    expect(value.dormantPeriods).toHaveLength(1);
   });
 
   it("labels period days in ctx.timezone (consistent with the other tz-bucketed metrics)", () => {

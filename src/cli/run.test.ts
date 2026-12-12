@@ -459,21 +459,29 @@ describe("runPipeline — HTML auto-open (Story 4.5)", () => {
     expect(r.warnings.join("\n")).toContain("Could not open a browser automatically — open commit-whisper-report.html manually");
   });
 
-  it("auto-open never fires when a write fails first (exit 7 pre-empts it)", async () => {
+  it("a later write failure preserves earlier output but skips subsequent targets and auto-open", async () => {
     const r = openRecorder();
     await expect(
-      runPipeline(makeConfig({ aiMode: "off", outputFormats: ["html"] }), {
+      runPipeline(makeConfig({ aiMode: "off", outputFormats: ["html", "json", "terminal", "markdown"] }), {
         retrieve: async () => EMPTY_HISTORY,
         ui: r.ui,
         writeStdout: r.writeStdout,
-        writeFile: async () => {
-          throw new Error("EACCES");
+        writeFile: async (path, content) => {
+          if (path === "commit-whisper-report.json") {
+            throw new Error("EACCES");
+          }
+          await r.writeFile(path, content);
         },
         openBrowser: r.openBrowser,
         autoOpen: true,
       }),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Render });
-    expect(r.opened).toHaveLength(0); // write threw before the open step
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Render,
+      message: "Failed to write the json report to commit-whisper-report.json: EACCES",
+    });
+    expect(r.files.map(({ path }) => path)).toEqual(["commit-whisper-report.html"]);
+    expect(r.stdout).toHaveLength(0);
+    expect(r.opened).toHaveLength(0);
   });
 });
 

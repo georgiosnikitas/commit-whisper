@@ -207,26 +207,26 @@ async function narrateStage(
 
 /**
  * Render every planned target from the ONE report and emit each to its destination
- * (Story 4.4); returns the written HTML path (if any) for the optional auto-open.
+ * (Story 4.4). Emit in order and stop at the first failure. Return the written
+ * HTML path (if any) for the optional auto-open.
  */
-async function emitOutputs(
+function emitOutputs(
   report: ReturnType<typeof reportFromOutcome>,
   targets: readonly OutputTarget[],
   io: { writeStdout: (text: string) => void; writeFile: WriteFile; ui: Ui },
 ): Promise<string | undefined> {
-  let htmlFilePath: string | undefined;
-  for (const target of targets) {
-    const text = renderOne(report, target);
-    if (target.destination.kind === "stdout") {
-      io.writeStdout(text.endsWith("\n") ? text : `${text}\n`);
-    } else {
-      await writeOne(io.writeFile, target.destination.path, text, target.format, io.ui);
-      if (target.format === "html") {
-        htmlFilePath = target.destination.path; // the showpiece to auto-open (at most one)
+  return targets.reduce<Promise<string | undefined>>(
+    (previous, target) => previous.then(async (htmlFilePath) => {
+      const text = renderOne(report, target);
+      if (target.destination.kind === "stdout") {
+        io.writeStdout(text.endsWith("\n") ? text : `${text}\n`);
+        return htmlFilePath;
       }
-    }
-  }
-  return htmlFilePath;
+      await writeOne(io.writeFile, target.destination.path, text, target.format, io.ui);
+      return target.format === "html" ? target.destination.path : htmlFilePath;
+    }),
+    Promise.resolve(undefined),
+  );
 }
 
 /** Render one target's format, mapping any renderer throw to a `RenderError` (exit 7). */
