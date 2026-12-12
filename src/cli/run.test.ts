@@ -294,7 +294,7 @@ describe("runPipeline — multi-format output dispatch (Story 4.4)", () => {
     });
     expect(code).toBe(ExitCode.Success);
     expect(r.stdout.join("")).toContain(METRICS_ONLY_NOTE);
-    expect(r.files.length).toBe(0); // nothing written to disk
+    expect(r.files).toHaveLength(0); // nothing written to disk
   });
 
   it("--format json -o - writes the canonical Report JSON to STDOUT (machine-clean)", async () => {
@@ -307,7 +307,7 @@ describe("runPipeline — multi-format output dispatch (Story 4.4)", () => {
       writeStdout: r.writeStdout,
       writeFile: r.writeFile,
     });
-    expect(r.files.length).toBe(0); // '-' → stdout, not a file
+    expect(r.files).toHaveLength(0); // '-' → stdout, not a file
     const out = r.stdout.join("");
     const parsed = parseReport(out); // it is the canonical, parseable Report JSON
     expect(parsed.narrative?.summary.headline).toBe("Healthy and steady.");

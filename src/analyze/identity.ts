@@ -36,9 +36,6 @@ function nameEmailKey(name: string, email: string): string {
   return `${name.trim().toLowerCase()}\x00${normalizeEmail(email)}`;
 }
 
-/** Match `Proper Name <proper@email>` / `<proper@email>` segments on a line. */
-const SEGMENT = /([^<>]*)<([^<>]+)>/g;
-
 interface Segment {
   name: string;
   email: string;
@@ -46,8 +43,15 @@ interface Segment {
 
 function segments(line: string): Segment[] {
   const out: Segment[] = [];
-  for (const m of line.matchAll(SEGMENT)) {
-    out.push({ name: m[1].trim(), email: m[2].trim() });
+  const token = /<([^<>]+)>|[<>]/g;
+  let nameStart = 0;
+  for (let match = token.exec(line); match !== null; match = token.exec(line)) {
+    const email = match[1];
+    if (email !== undefined) {
+      out.push({ name: line.slice(nameStart, match.index).trim(), email: email.trim() });
+    }
+    // An unmatched bracket also ends the preceding name span.
+    nameStart = token.lastIndex;
   }
   return out;
 }

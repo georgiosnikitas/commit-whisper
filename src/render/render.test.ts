@@ -42,7 +42,7 @@ describe("serializeReportJson", () => {
   it("a substrate report carries analysis but no narrative key", () => {
     const json = serializeReportJson(report({ degraded: true }));
     const parsed = parseReport(json);
-    expect(parsed.analysis.metrics.length).toBe(2);
+    expect(parsed.analysis.metrics).toHaveLength(2);
     expect(parsed.narrative).toBeUndefined();
   });
 });

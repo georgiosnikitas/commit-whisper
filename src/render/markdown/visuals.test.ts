@@ -21,7 +21,7 @@ const RISING: SeriesPoint[] = [
 describe("sparkline", () => {
   it("maps a rising series to ascending block glyphs", () => {
     const out = sparkline(RISING);
-    expect(out.length).toBe(3);
+    expect(out).toHaveLength(3);
     expect(out.startsWith("▁")).toBe(true); // the lowest
     expect(out.endsWith("█")).toBe(true); // the highest
   });
@@ -43,7 +43,7 @@ describe("sparkline", () => {
   it("non-finite values are guarded (no NaN)", () => {
     const out = sparkline([{ label: "a", value: Number.NaN }, { label: "b", value: 5 }]);
     expect(out).not.toContain("NaN");
-    expect(out.length).toBe(2);
+    expect(out).toHaveLength(2);
   });
 });
 

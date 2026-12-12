@@ -197,7 +197,7 @@ describe("runLaunchpad full-screen repaint path", () => {
     // The action output is preserved (not wiped before the user reads it).
     expect(text).toContain("FULL-FLAG-REFERENCE");
     // waitForKey is awaited after each non-quit action (help, status = 2).
-    expect(keys.length).toBe(2);
+    expect(keys).toHaveLength(2);
   });
 
   it("a quit keypress (Esc/Ctrl-C) after an action exits cleanly with the cheatsheet", async () => {

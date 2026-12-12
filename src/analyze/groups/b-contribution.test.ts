@@ -158,7 +158,7 @@ describe("coAuthorship", () => {
           sha: "z",
           author: ALICE,
           committedAt: "2024-05-01T00:00:00.000Z",
-          message: "Fix\n\nCo-authored-by:   \nCo-authored-by: Bob <bob@example.com>",
+          message: "Fix\r\n\r\nCo-authored-by: \t \r\n\tCO-AUTHORED-BY: \tBob <bob@example.com>",
         }),
       ],
     };
