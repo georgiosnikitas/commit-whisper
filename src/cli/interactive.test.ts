@@ -4,9 +4,6 @@ import { describe, it, expect } from "vitest";
 
 import {
   buildLaunchpadOptions,
-  DEFAULT_COFFEE_URL,
-  DEFAULT_RESTORE_URL,
-  DEFAULT_STORE_URL,
   FLAGS_CHEATSHEET,
   formatEquivalentCommand,
   formatReadinessLine,
@@ -48,9 +45,7 @@ function scriptedSelect(script: (LaunchpadAction | null)[]) {
   return { select, calls: (): number => i };
 }
 
-const FREE_CONFIGURED: LaunchpadState = {
-  tier: "free",
-  licensed: false,
+const CONFIGURED: LaunchpadState = {
   provider: "ollama",
   llmModel: "llama3",
   cwdLabel: "~/work/payments-api",
@@ -59,75 +54,46 @@ const FREE_CONFIGURED: LaunchpadState = {
 };
 
 describe("formatReadinessLine (AC2)", () => {
-  it("shows tier · configured AI (provider + model) · cwd (branch)", () => {
-    expect(formatReadinessLine(FREE_CONFIGURED)).toBe(
-      "Free · AI: ollama (llama3) · cwd: ~/work/payments-api (main)",
+  it("shows configured AI (provider + model) and cwd (branch)", () => {
+    expect(formatReadinessLine(CONFIGURED)).toBe(
+      "AI: ollama (llama3) · cwd: ~/work/payments-api (main)",
     );
   });
 
   it("flags AI as not configured when no provider is set", () => {
-    const line = formatReadinessLine({ ...FREE_CONFIGURED, provider: undefined, llmModel: undefined });
+    const line = formatReadinessLine({ ...CONFIGURED, provider: undefined, llmModel: undefined });
     expect(line).toContain("AI: ⚠ not configured");
   });
 
   it("shows the provider alone when a model is not set", () => {
-    const line = formatReadinessLine({ ...FREE_CONFIGURED, provider: "openai", llmModel: undefined });
+    const line = formatReadinessLine({ ...CONFIGURED, provider: "openai", llmModel: undefined });
     expect(line).toContain("AI: openai ·");
     expect(line).not.toContain("openai (");
   });
 
   it("renders a non-repo cwd as '— (not a git repo)'", () => {
-    const line = formatReadinessLine({ ...FREE_CONFIGURED, isRepo: false, branch: undefined });
+    const line = formatReadinessLine({ ...CONFIGURED, isRepo: false, branch: undefined });
     expect(line).toContain("cwd: — (not a git repo)");
   });
 
   it("falls back to 'detached' when in a repo with no current branch", () => {
-    const line = formatReadinessLine({ ...FREE_CONFIGURED, branch: undefined });
+    const line = formatReadinessLine({ ...CONFIGURED, branch: undefined });
     expect(line).toContain("cwd: ~/work/payments-api (detached)");
-  });
-
-  it("renders the paid tier labels", () => {
-    expect(formatReadinessLine({ ...FREE_CONFIGURED, tier: "single-device" })).toContain("Single-device ·");
-    expect(formatReadinessLine({ ...FREE_CONFIGURED, tier: "unlimited" })).toContain("Unlimited ·");
   });
 });
 
 describe("buildLaunchpadOptions (AC1, AC3)", () => {
-  it("leads with ACT then ORIENT in the locked order", () => {
-    const values = buildLaunchpadOptions(FREE_CONFIGURED).map((o) => o.value);
-    expect(values.slice(0, 5)).toEqual(["analyze-cwd", "analyze-remote", "settings", "status", "help"]);
-  });
-
-  it("always ends with Quit", () => {
-    const values = buildLaunchpadOptions(FREE_CONFIGURED).map((o) => o.value);
-    expect(values.at(-1)).toBe("quit");
-  });
-
-  it("when unlicensed: shows Activate, Buy, Restore, Buy Me a Coffee — and no Deactivate", () => {
-    const values = buildLaunchpadOptions({ ...FREE_CONFIGURED, licensed: false }).map((o) => o.value);
-    expect(values).toContain("activate");
-    expect(values).toContain("buy");
-    expect(values).toContain("restore");
-    expect(values).toContain("coffee");
-    expect(values).not.toContain("deactivate");
-  });
-
-  it("when licensed: shows Deactivate — and retires Activate/Buy/Restore/Coffee", () => {
-    const values = buildLaunchpadOptions({ ...FREE_CONFIGURED, licensed: true, tier: "single-device" }).map(
-      (o) => o.value,
-    );
-    expect(values).toContain("deactivate");
-    expect(values).not.toContain("activate");
-    expect(values).not.toContain("buy");
-    expect(values).not.toContain("restore");
-    expect(values).not.toContain("coffee");
+  it("offers optional support instead of license actions and keeps Quit last", () => {
+    const options = buildLaunchpadOptions();
+    expect(options.map((o) => o.value)).toEqual([
+      "analyze-cwd", "analyze-remote", "settings", "status", "help", "coffee", "quit",
+    ]);
+    expect(options.find((o) => o.value === "coffee")?.label).toBe("Buy Me a Coffee");
   });
 
   it("every row carries a non-empty text label (never color-alone — AC4)", () => {
-    for (const state of [FREE_CONFIGURED, { ...FREE_CONFIGURED, licensed: true }]) {
-      for (const option of buildLaunchpadOptions(state)) {
-        expect(option.label.trim().length).toBeGreaterThan(0);
-      }
+    for (const option of buildLaunchpadOptions()) {
+      expect(option.label.trim().length).toBeGreaterThan(0);
     }
   });
 });
@@ -136,10 +102,10 @@ describe("runLaunchpad (AC1, AC4)", () => {
   it("writes the tagline + readiness line once, before the first prompt", async () => {
     const out = captureStream();
     const sel = scriptedSelect([null]); // immediate cancel
-    await runLaunchpad({ state: FREE_CONFIGURED, helpText: "HELP", output: out.stream, select: sel.select });
+    await runLaunchpad({ state: CONFIGURED, helpText: "HELP", output: out.stream, select: sel.select });
     const text = out.text();
     expect(text).toContain(LAUNCHPAD_TAGLINE);
-    expect(text).toContain(formatReadinessLine(FREE_CONFIGURED));
+    expect(text).toContain(formatReadinessLine(CONFIGURED));
     expect(text.indexOf(LAUNCHPAD_TAGLINE)).toBe(0); // header is first
   });
 
@@ -147,7 +113,7 @@ describe("runLaunchpad (AC1, AC4)", () => {
     const out = captureStream();
     const sel = scriptedSelect([null]);
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -160,7 +126,7 @@ describe("runLaunchpad (AC1, AC4)", () => {
     const out = captureStream();
     const sel = scriptedSelect(["help", "quit"]);
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "FULL-FLAG-REFERENCE",
       output: out.stream,
       select: sel.select,
@@ -175,7 +141,7 @@ describe("runLaunchpad (AC1, AC4)", () => {
     const out = captureStream();
     const sel = scriptedSelect(["analyze-cwd", "quit"]);
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -210,7 +176,7 @@ describe("runLaunchpad full-screen repaint path", () => {
     const sel = scriptedSelect(["help", "status", "quit"]);
     const keys: string[] = [];
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "FULL-FLAG-REFERENCE",
       output: out.stream,
       select: sel.select,
@@ -239,7 +205,7 @@ describe("runLaunchpad full-screen repaint path", () => {
     // Never reaches a second select — the keypress quits first.
     const sel = scriptedSelect(["help", "quit"]);
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -255,7 +221,7 @@ describe("runLaunchpad full-screen repaint path", () => {
     const out = captureTtyStream();
     const sel = scriptedSelect(["quit"]);
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -268,7 +234,7 @@ describe("runLaunchpad full-screen repaint path", () => {
     const out = captureStream();
     const sel = scriptedSelect(["help", "quit"]);
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -324,7 +290,7 @@ function captureAnalysis() {
 }
 
 function guidedDeps(over: Partial<LaunchpadDeps>): LaunchpadDeps {
-  return { state: FREE_CONFIGURED, helpText: "HELP", ...over };
+  return { state: CONFIGURED, helpText: "HELP", ...over };
 }
 
 describe("formatEquivalentCommand (AC2)", () => {
@@ -573,10 +539,9 @@ const ENV_OK: EnvVarStatus[] = [
 ];
 
 describe("formatStatusReport (AC1, AC2)", () => {
-  it("shows tier, configured provider/model, a reachable status, and env rows", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" });
-    expect(report).toContain("License     Free");
-    expect(report).toContain("100-commit cap");
+  it("shows configured provider/model, a reachable status, and env rows without license details", () => {
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" });
+    expect(report).not.toMatch(/License|100-commit cap/);
     expect(report).toContain("AI          ollama (llama3)");
     expect(report).toContain("✓ reachable");
     expect(report).toMatch(/✓ OPENAI_API_KEY {2,}set/);
@@ -585,7 +550,7 @@ describe("formatStatusReport (AC1, AC2)", () => {
   });
 
   it("aligns the env state column and the primary value column", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" });
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" });
     const lines = report.split("\n");
     // The set/missing words share one column even though the var names differ in length.
     const envStateCols = lines
@@ -593,25 +558,18 @@ describe("formatStatusReport (AC1, AC2)", () => {
       .map((l) => l.search(/\b(?:set|missing)\b/));
     expect(envStateCols).toHaveLength(2);
     expect(new Set(envStateCols).size).toBe(1);
-    // License / AI / Repository values begin in one straight vertical column.
+    // AI / Repository values begin in one straight vertical column.
     const valueCol = (prefix: string, value: string): number =>
       lines.find((l) => l.startsWith(prefix))!.indexOf(value);
     const primaryCols = [
-      valueCol("License", "Free"),
       valueCol("AI ", "ollama"),
       valueCol("Repository", "✓"),
     ];
     expect(new Set(primaryCols).size).toBe(1);
-    // The free-tier cap note and the AI reachability share one trailing column.
-    const annotationCols = [
-      valueCol("License", "100-commit cap"),
-      valueCol("AI ", "✓ reachable"),
-    ];
-    expect(new Set(annotationCols).size).toBe(1);
   });
 
   it("shows the failure reason when the provider is unreachable", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, {
+    const report = formatStatusReport(CONFIGURED, ENV_OK, {
       kind: "unreachable",
       reason: "Ollama responded with HTTP 500.",
     });
@@ -619,7 +577,7 @@ describe("formatStatusReport (AC1, AC2)", () => {
   });
 
   it("names the fix (OPENAI_API_KEY + Ollama) when no provider is configured (AC2)", () => {
-    const noProvider: LaunchpadState = { ...FREE_CONFIGURED, provider: undefined, llmModel: undefined };
+    const noProvider: LaunchpadState = { ...CONFIGURED, provider: undefined, llmModel: undefined };
     const report = formatStatusReport(noProvider, ENV_OK, { kind: "not-configured" });
     expect(report).toContain("AI          ⚠ not configured");
     expect(report).toContain("⚠ not configured");
@@ -628,32 +586,29 @@ describe("formatStatusReport (AC1, AC2)", () => {
     expect(report).toContain("ollama pull <model>");
   });
 
-  it("renders a non-repo and omits the cap note for paid tiers", () => {
-    const paidNoRepo: LaunchpadState = {
-      ...FREE_CONFIGURED,
-      tier: "single-device",
+  it("renders a non-repo", () => {
+    const noRepo: LaunchpadState = {
+      ...CONFIGURED,
       isRepo: false,
       branch: undefined,
     };
-    const report = formatStatusReport(paidNoRepo, ENV_OK, { kind: "reachable" });
-    expect(report).toContain("License     Single-device");
-    expect(report).not.toContain("100-commit cap");
+    const report = formatStatusReport(noRepo, ENV_OK, { kind: "reachable" });
     expect(report).toContain("Repository  — not a git repo");
   });
 
   it("never prints a secret value (names + booleans only)", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" });
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" });
     expect(report).not.toMatch(/sk-|ghp_/);
   });
 
   it("omits the Settings/Run-scope blocks when no config is supplied", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" });
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" });
     expect(report).not.toContain("Settings (saved in ~/.commit-whisper)");
     expect(report).not.toContain("Run scope");
   });
 
   it("renders the Settings + Run-scope blocks with documented defaults when knobs are unset", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" }, {});
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" }, {});
     // Settings (persisted) block.
     expect(report).toContain("Settings (saved in ~/.commit-whisper)");
     expect(report).toContain("UTC (default)");
@@ -676,7 +631,7 @@ describe("formatStatusReport (AC1, AC2)", () => {
   });
 
   it("renders configured Settings + Run-scope values, including Base URL when set", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" }, {
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" }, {
       branch: { kind: "named", name: "develop" },
       authorFilter: "ada@example.com",
       startDate: "2024-01-01",
@@ -704,7 +659,7 @@ describe("formatStatusReport (AC1, AC2)", () => {
   });
 
   it("renders the Operational block (log level + color) when supplied", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" }, {
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" }, {
       logLevel: "verbose",
       color: false,
     });
@@ -714,7 +669,7 @@ describe("formatStatusReport (AC1, AC2)", () => {
   });
 
   it("renders 'all branches' for the all-branch scope", () => {
-    const report = formatStatusReport(FREE_CONFIGURED, ENV_OK, { kind: "reachable" }, {
+    const report = formatStatusReport(CONFIGURED, ENV_OK, { kind: "reachable" }, {
       branch: { kind: "all" },
     });
     expect(report).toMatch(/Branch\s+all branches/);
@@ -736,7 +691,7 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
     const sel = scriptedSelect(["status", "quit"]);
     const p = probe({ kind: "reachable" });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -754,14 +709,14 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
     const sel = scriptedSelect(["status", "quit"]);
     const p = probe({ kind: "reachable" });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
       envDiagnostics: ENV_OK,
       probeReachability: p.probeReachability,
     });
-    expect(out.text()).toContain(`Testing connection to ${FREE_CONFIGURED.provider}…`);
+    expect(out.text()).toContain(`Testing connection to ${CONFIGURED.provider}…`);
   });
 
   it("re-resolves live diagnostics/provider via refreshDoctor on each open (no restart needed)", async () => {
@@ -769,7 +724,7 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
     const sel = scriptedSelect(["status", "quit"]);
     const p = probe({ kind: "reachable" });
     // Start with NO provider configured; refreshDoctor returns a freshly-configured one.
-    const noProvider: LaunchpadState = { ...FREE_CONFIGURED, provider: undefined, llmModel: undefined };
+    const noProvider: LaunchpadState = { ...CONFIGURED, provider: undefined, llmModel: undefined };
     let refreshCalls = 0;
     await runLaunchpad({
       state: noProvider,
@@ -799,7 +754,7 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
     const out = captureStream();
     const sel = scriptedSelect(["status", "quit"]);
     const p = probe({ kind: "reachable" });
-    const noProvider: LaunchpadState = { ...FREE_CONFIGURED, provider: undefined, llmModel: undefined };
+    const noProvider: LaunchpadState = { ...CONFIGURED, provider: undefined, llmModel: undefined };
     await runLaunchpad({
       state: noProvider,
       helpText: "HELP",
@@ -817,7 +772,7 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
     const out = captureStream();
     const sel = scriptedSelect(["status", "quit"]);
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -833,7 +788,7 @@ describe("runStatusDoctor via runLaunchpad (AC1)", () => {
 });
 
 describe("no-AI interstitial on Analyze (AC3 — teach, never wall)", () => {
-  const NO_PROVIDER: LaunchpadState = { ...FREE_CONFIGURED, provider: undefined, llmModel: undefined };
+  const NO_PROVIDER: LaunchpadState = { ...CONFIGURED, provider: undefined, llmModel: undefined };
 
   it("shows the interstitial and does NOT run or prompt when choosing Analyze with no provider", async () => {
     const out = captureStream();
@@ -891,7 +846,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     // provider=openai (cloud → no base URL prompt), format=html
     const scripted = scriptedPrompts({ texts: ["gpt-4o", "", ""], selects: ["openai"], formats: ["html"] });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -911,7 +866,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const save = captureSave();
     const scripted = scriptedPrompts({ texts: ["gpt-4o", "", ""], selects: ["openai"], formats: ["html", "json"] });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -927,7 +882,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const save = captureSave();
     const scripted = scriptedPrompts({ texts: ["gpt-4o", "", ""], selects: ["openai"], formats: [] });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -947,7 +902,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
       selects: ["ollama", "terminal"],
     });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -969,7 +924,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const save = captureSave();
     const scripted = scriptedPrompts({ texts: ["", "", ""], selects: ["gemini"], formats: ["json"] });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -986,7 +941,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const save = captureSave();
     const scripted = scriptedPrompts({ selects: [null] }); // cancel immediately
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1002,7 +957,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const sel = scriptedSelect(["settings", "quit"]);
     const scripted = scriptedPrompts({ texts: ["", "", ""], selects: ["openai", "terminal"] });
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1018,7 +973,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const sel = scriptedSelect(["settings", "quit"]);
     const scripted = scriptedPrompts({ texts: ["", "", ""], selects: ["openai", "terminal"] });
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1039,7 +994,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     // ollama → texts: model, baseUrl, tz, limit ; selects: provider, format
     const scripted = scriptedPrompts({ texts: ["", "https://x", "", ""], selects: ["ollama", "terminal"] });
     const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1058,7 +1013,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const sel = scriptedSelect(["settings", "quit"]);
     const save = captureSave();
     // Start with NO provider configured, then pick openai in Settings.
-    const state: LaunchpadState = { ...FREE_CONFIGURED, provider: undefined, llmModel: undefined };
+    const state: LaunchpadState = { ...CONFIGURED, provider: undefined, llmModel: undefined };
     const scripted = scriptedPrompts({ texts: ["gpt-4o", "", ""], selects: ["openai", "terminal"] });
     await runLaunchpad({
       state,
@@ -1100,7 +1055,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
       },
     };
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1119,7 +1074,7 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
     const save = captureSave();
     const scripted = scriptedPrompts({ texts: ["", "", ""], selects: ["gemini", "terminal"] });
     const code = await runLaunchpad({
-      state: { ...FREE_CONFIGURED },
+      state: { ...CONFIGURED },
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1135,209 +1090,14 @@ describe("runSettings via runLaunchpad (Story 6.5)", () => {
   });
 });
 
-// ── Story 7.2: license screens (activate / deactivate / buy / restore / coffee) ──
 
-const LICENSED: LaunchpadState = { ...FREE_CONFIGURED, tier: "single-device", licensed: true };
-
-describe("runActivate via runLaunchpad (AC2)", () => {
-  it("prompts the key, calls activate once, and reports the activated tier", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["activate", "quit"]);
-    const calls: string[] = [];
-    await runLaunchpad({
-      state: { ...FREE_CONFIGURED },
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ texts: ["LIC-123"] }).prompts,
-      activateLicense: async (key) => {
-        calls.push(key);
-        return { ok: true, tier: "unlimited" };
-      },
-    });
-    expect(calls).toEqual(["LIC-123"]);
-    expect(out.text()).toContain("✓ License activated — Unlimited tier");
-    expect(sel.calls()).toBe(2); // back to the menu
-  });
-
-  it("a refusal (second device) shows the reason and stays unlicensed", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["activate", "quit"]);
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ texts: ["LIC-123"] }).prompts,
-      activateLicense: async () => ({ ok: false, reason: "activation limit reached" }),
-    });
-    expect(out.text()).toContain("⚠ activation limit reached");
-  });
-
-  it("refreshes the menu to show Deactivate after a successful activation (no restart)", async () => {
-    const out = captureStream();
-    const script: (LaunchpadAction | null)[] = ["activate", "quit"];
-    let i = 0;
-    const seen: LaunchpadAction[][] = [];
-    const select: LaunchpadSelect = async ({ options }) => {
-      seen.push(options.map((o) => o.value));
-      return i < script.length ? script[i++] : null;
-    };
-    await runLaunchpad({
-      state: { ...FREE_CONFIGURED },
-      helpText: "HELP",
-      output: out.stream,
-      select,
-      prompts: scriptedPrompts({ texts: ["LIC-123"] }).prompts,
-      activateLicense: async () => ({ ok: true, tier: "unlimited" }),
-    });
-    // First menu (unlicensed) offers Activate, not Deactivate; after activating,
-    // the re-pinned menu offers Deactivate and retires Activate.
-    expect(seen[0]).toContain("activate");
-    expect(seen[0]).not.toContain("deactivate");
-    expect(seen[1]).toContain("deactivate");
-    expect(seen[1]).not.toContain("activate");
-  });
-
-  it("a cancelled key prompt does not call activate", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["activate", "quit"]);
-    let called = false;
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ texts: [null] }).prompts,
-      activateLicense: async () => {
-        called = true;
-        return { ok: true, tier: "single-device" };
-      },
-    });
-    expect(called).toBe(false);
-  });
-
-  it("a throwing activate degrades to a calm message (never crashes the menu)", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["activate", "quit"]);
-    const code = await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ texts: ["LIC"] }).prompts,
-      activateLicense: async () => {
-        throw new Error("network down");
-      },
-    });
-    expect(code).toBe(ExitCode.Success);
-    expect(out.text()).toContain("⚠ Could not activate: network down");
-  });
-});
-
-describe("runDeactivate via runLaunchpad (AC3)", () => {
-  it("a confirmed deactivation calls the action and reports freed", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["deactivate", "quit"]);
-    let called = false;
-    await runLaunchpad({
-      state: { ...LICENSED },
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ selects: ["deactivate"] }).prompts,
-      deactivateLicense: async () => {
-        called = true;
-        return { ok: true };
-      },
-    });
-    expect(called).toBe(true);
-    expect(out.text()).toContain("✓ License deactivated");
-  });
-
-  it("refreshes the menu to show Activate after a successful deactivation (no restart)", async () => {
-    const out = captureStream();
-    const script: (LaunchpadAction | null)[] = ["deactivate", "quit"];
-    let i = 0;
-    const seen: LaunchpadAction[][] = [];
-    const select: LaunchpadSelect = async ({ options }) => {
-      seen.push(options.map((o) => o.value));
-      return i < script.length ? script[i++] : null;
-    };
-    await runLaunchpad({
-      state: { ...LICENSED },
-      helpText: "HELP",
-      output: out.stream,
-      select,
-      prompts: scriptedPrompts({ selects: ["deactivate"] }).prompts,
-      deactivateLicense: async () => ({ ok: true }),
-    });
-    expect(seen[0]).toContain("deactivate");
-    expect(seen[0]).not.toContain("activate");
-    expect(seen[1]).toContain("activate");
-    expect(seen[1]).not.toContain("deactivate");
-  });
-
-  it("cancelling the confirm does not call the action", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["deactivate", "quit"]);
-    let called = false;
-    await runLaunchpad({
-      state: LICENSED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      prompts: scriptedPrompts({ selects: ["cancel"] }).prompts,
-      deactivateLicense: async () => {
-        called = true;
-        return { ok: true };
-      },
-    });
-    expect(called).toBe(false);
-  });
-});
-
-describe("buy / restore / coffee browser hand-offs (AC1)", () => {
-  it("Buy opens the store URL with the no-payment note", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["buy", "quit"]);
-    const opened: string[] = [];
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      openUrl: async (url) => {
-        opened.push(url);
-      },
-    });
-    expect(opened).toEqual([DEFAULT_STORE_URL]);
-    expect(out.text()).toContain("commit-whisper never handles payment");
-  });
-
-  it("Restore opens the orders URL with the no-payment note", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["restore", "quit"]);
-    const opened: string[] = [];
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      openUrl: async (url) => {
-        opened.push(url);
-      },
-    });
-    expect(opened).toEqual([DEFAULT_RESTORE_URL]);
-    expect(out.text()).toContain("commit-whisper never handles payment");
-  });
-
+describe("Buy Me a Coffee browser hand-off", () => {
   it("Buy Me a Coffee opens the coffee URL", async () => {
     const out = captureStream();
     const sel = scriptedSelect(["coffee", "quit"]);
     const opened: string[] = [];
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1345,48 +1105,14 @@ describe("buy / restore / coffee browser hand-offs (AC1)", () => {
         opened.push(url);
       },
     });
-    expect(opened).toEqual([DEFAULT_COFFEE_URL]);
-  });
-
-  it("an injected store URL overrides the Buy default", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["buy", "quit"]);
-    const opened: string[] = [];
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      storeUrl: "https://custom.store/x",
-      openUrl: async (url) => {
-        opened.push(url);
-      },
-    });
-    expect(opened).toEqual(["https://custom.store/x"]);
-  });
-
-  it("an injected restore URL overrides the Restore default", async () => {
-    const out = captureStream();
-    const sel = scriptedSelect(["restore", "quit"]);
-    const opened: string[] = [];
-    await runLaunchpad({
-      state: FREE_CONFIGURED,
-      helpText: "HELP",
-      output: out.stream,
-      select: sel.select,
-      restoreUrl: "https://custom.orders/x",
-      openUrl: async (url) => {
-        opened.push(url);
-      },
-    });
-    expect(opened).toEqual(["https://custom.orders/x"]);
+    expect(opened).toEqual(["https://buymeacoffee.com/georgiosnikitas"]);
   });
 
   it("a browser-open failure still prints the URL (copyable — never a dead-end)", async () => {
     const out = captureStream();
-    const sel = scriptedSelect(["buy", "quit"]);
+    const sel = scriptedSelect(["coffee", "quit"]);
     await runLaunchpad({
-      state: FREE_CONFIGURED,
+      state: CONFIGURED,
       helpText: "HELP",
       output: out.stream,
       select: sel.select,
@@ -1394,7 +1120,7 @@ describe("buy / restore / coffee browser hand-offs (AC1)", () => {
         throw new Error("no browser");
       },
     });
-    expect(out.text()).toContain(DEFAULT_STORE_URL);
+    expect(out.text()).toContain("Could not open a browser — visit: https://buymeacoffee.com/georgiosnikitas");
   });
 });
 

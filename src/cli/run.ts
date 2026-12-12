@@ -11,13 +11,11 @@
  * narration-required 6 · render 7) and are mapped to an exit code at the CLI
  * shell (`cli.ts`).
  *
- * Gate band (license → preflight → retrieve), `aiMode`-gated:
+ * Provider preflight before retrieval, `aiMode`-gated:
  *   - `off`      → preflight skipped; narration not run (metrics-only)
  *   - `required` → an unreachable provider is a HARD fail (exit 6) before clone
  *   - `auto`     → an unreachable provider NEVER blocks; warn up front, skip the
  *                  doomed narrate call, and fail open to the substrate (exit 9)
- * The license slot is Epic 7 — `entitlement` already resolves to Free upstream,
- * so it is a no-op pass here.
  *
  * Every impure collaborator is injectable so the whole pipeline runs offline in
  * tests with fakes; the defaults wire the real adapters.
@@ -27,7 +25,7 @@ import { analyze } from "../analyze/engine.js";
 import { canonicalizeIdentity, emptyMailmap } from "../analyze/identity.js";
 import type { MailmapIndex } from "../analyze/identity.js";
 import type { AnalysisContext } from "../analyze/model.js";
-import { projectSelection, selectCommitsWithNotice } from "../analyze/select.js";
+import { projectSelection, selectCommits } from "../analyze/select.js";
 import { reportFromOutcome } from "../assemble/report.js";
 import type { RunConfig } from "../config/run-config.js";
 import { createNarrate } from "../narrate/narrate.js";
@@ -90,7 +88,6 @@ export async function runPipeline(config: RunConfig, deps: RunDeps = {}): Promis
     aiKey: deps.aiKey,
   };
 
-  // — Gate band: license (Epic 7, Free no-op) → aiMode-gated preflight —
   const preflightReason = await runPreflight(config, narrateConfig, preflight, deps.fetchImpl, ui);
 
   // Headless metrics-only nudge (Story 6.4 AC3): when aiMode DEFAULTED to off
@@ -108,23 +105,15 @@ export async function runPipeline(config: RunConfig, deps: RunDeps = {}): Promis
   ); // RetrieveError → exit 4
   progress.done(`Retrieved ${history.commits.length} commit(s) from ${history.repoTarget}`);
   ui.debug?.(`Retrieved ${history.commits.length} commit(s) from ${history.repoTarget}.`);
-  // Narrow the analyzed commit set per the selection inputs BEFORE analyze, so all
-  // 32 catalog metrics compute over exactly the selected slice (Story 2.6); the
-  // tier cap (Free 100) is composed into the same step and any truncation is
-  // surfaced as stderr chrome — never into the byte-stable Report JSON (Story 2.7).
-  const selection = selectCommitsWithNotice(history, projectSelection(config));
-  if (selection.truncation !== undefined) {
-    const { analyzed, total } = selection.truncation;
-    ui.info(`Analyzed ${analyzed} of ${total} commits — Free tier cap`);
-  }
+  const selectedHistory = selectCommits(history, projectSelection(config));
   const ctx: AnalysisContext = {
     analysisTimestamp: config.analysisTimestamp,
     timezone: config.timezone,
     mailmap: emptyMailmap(), // real .mailmap ingestion is deferred
   };
-  const analysis = await stage(progress, "Computing metrics…", () => analyze(selection.history, ctx)); // MetricsError → exit 5
-  progress.done(`Computed metrics over ${selection.history.commits.length} commit(s)`);
-  ui.debug?.(`Analyzed ${selection.history.commits.length} commit(s); aiMode=${config.aiMode}.`);
+  const analysis = await stage(progress, "Computing metrics…", () => analyze(selectedHistory, ctx)); // MetricsError → exit 5
+  progress.done(`Computed metrics over ${selectedHistory.commits.length} commit(s)`);
+  ui.debug?.(`Analyzed ${selectedHistory.commits.length} commit(s); aiMode=${config.aiMode}.`);
 
   const outcome = await narrateStage(
     progress,
@@ -138,14 +127,12 @@ export async function runPipeline(config: RunConfig, deps: RunDeps = {}): Promis
     target: config.repoTarget,
     branch: config.branch,
     totalCommits: history.commits.length,
-    analyzedCommits: selection.history.commits.length,
-    contributors: countContributors(selection.history.commits, ctx.mailmap),
+    analyzedCommits: selectedHistory.commits.length,
+    contributors: countContributors(selectedHistory.commits, ctx.mailmap),
     provider: config.provider,
     model: config.llmModel,
     generatedAt: config.analysisTimestamp,
     toolVersion: VERSION,
-    tier: config.entitlement.tier,
-    commitCap: config.entitlement.commitCap,
   });
   const report = reportFromOutcome(analysis, outcome, provenance);
 

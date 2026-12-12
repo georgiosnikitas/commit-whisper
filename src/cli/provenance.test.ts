@@ -13,8 +13,6 @@ const BASE: ProvenanceInput = {
   model: "claude-sonnet-4",
   generatedAt: "2026-06-12T00:00:00Z",
   toolVersion: "1.0.8",
-  tier: "free",
-  commitCap: 100,
 };
 
 describe("buildProvenance — repo identity", () => {
@@ -55,7 +53,7 @@ describe("buildProvenance — SECURITY: a token-bearing remote URL is credential
   });
 });
 
-describe("buildProvenance — scale, run, entitlement, ai", () => {
+describe("buildProvenance — scale, run, ai", () => {
   it("carries the scale counts and the injected run timestamp + tool version", () => {
     const p = buildProvenance(BASE);
     expect(p.scale).toEqual({ totalCommits: 1204, analyzedCommits: 100, contributors: 87 });
@@ -66,13 +64,6 @@ describe("buildProvenance — scale, run, entitlement, ai", () => {
     const p = buildProvenance({ ...BASE, contributors: undefined });
     expect(p.scale?.contributors).toBeUndefined();
     expect(p.scale?.totalCommits).toBe(1204);
-  });
-
-  it("records the commit cap ONLY on the Free tier", () => {
-    expect(buildProvenance(BASE).entitlement).toEqual({ tier: "free", commitCap: 100 });
-    expect(buildProvenance({ ...BASE, tier: "unlimited", commitCap: undefined }).entitlement).toEqual({ tier: "unlimited" });
-    // A stray cap on a paid tier is dropped (cap is a Free-only field).
-    expect(buildProvenance({ ...BASE, tier: "single-device", commitCap: 100 }).entitlement).toEqual({ tier: "single-device" });
   });
 
   it("builds the ai CANDIDATE when a provider+model are configured, omits it otherwise", () => {

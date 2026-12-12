@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { readAiKey, readEnvDiagnostics, readGitToken, readEnvLayer, readLicenseKey } from "./env.js";
+import { readAiKey, readEnvDiagnostics, readGitToken, readEnvLayer } from "./env.js";
 import { Secret } from "../shared/secret.js";
 
 describe("readEnvLayer", () => {
@@ -157,20 +157,14 @@ describe("readGitToken (Story 5.2)", () => {
 });
 
 describe("readEnvDiagnostics (Story 6.3)", () => {
-  it("lists every provider key var + the git token + the license key, marking the active provider", () => {
+  it("lists every provider key var and the git token, marking the active provider", () => {
     const diags = readEnvDiagnostics({ OPENAI_API_KEY: "sk-x" }, "openai");
     expect(diags).toEqual([
       { name: "OPENAI_API_KEY", set: true, note: "active provider" },
       { name: "ANTHROPIC_API_KEY", set: false, note: undefined },
       { name: "GOOGLE_GENERATIVE_AI_API_KEY", set: false, note: undefined },
       { name: "COMMIT_WHISPER_GIT_TOKEN", set: false, note: "only needed for private remotes" },
-      { name: "COMMIT_WHISPER_LICENSE_KEY", set: false, note: "unlocks paid tiers when valid" },
     ]);
-  });
-
-  it("reports the license-key row set when COMMIT_WHISPER_LICENSE_KEY is present", () => {
-    const licenseRow = readEnvDiagnostics({ COMMIT_WHISPER_LICENSE_KEY: "LIC-1" }, "openai").at(-1);
-    expect(licenseRow).toEqual({ name: "COMMIT_WHISPER_LICENSE_KEY", set: true, note: "unlocks paid tiers when valid" });
   });
 
   it("marks the matching row active for each cloud provider", () => {
@@ -199,7 +193,6 @@ describe("readEnvDiagnostics (Story 6.3)", () => {
       "ANTHROPIC_API_KEY",
       "GOOGLE_GENERATIVE_AI_API_KEY",
       "COMMIT_WHISPER_GIT_TOKEN",
-      "COMMIT_WHISPER_LICENSE_KEY",
     ]);
     expect(diags.some((d) => d.note === "active provider")).toBe(false);
   });
@@ -220,16 +213,5 @@ describe("readEnvDiagnostics (Story 6.3)", () => {
   it("never includes a secret value — names + booleans only", () => {
     const serialized = JSON.stringify(readEnvDiagnostics({ OPENAI_API_KEY: "sk-supersecret" }, "openai"));
     expect(serialized).not.toContain("sk-supersecret");
-  });
-});
-
-describe("readLicenseKey (Story 7.1)", () => {
-  it("reads COMMIT_WHISPER_LICENSE_KEY, trimmed", () => {
-    expect(readLicenseKey({ COMMIT_WHISPER_LICENSE_KEY: "  LIC-123  " })).toBe("LIC-123");
-  });
-
-  it("is undefined when unset or blank", () => {
-    expect(readLicenseKey({})).toBeUndefined();
-    expect(readLicenseKey({ COMMIT_WHISPER_LICENSE_KEY: "   " })).toBeUndefined();
   });
 });

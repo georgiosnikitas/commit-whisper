@@ -165,17 +165,6 @@ export function readGitToken(env: NodeJS.ProcessEnv): Secret<string> | undefined
   return wrapKey(token);
 }
 
-/**
- * Read the license key from the environment (Story 7.1). The license key is a
- * CREDENTIAL, not a user secret (architecture I3): it is NOT wrapped in `Secret`
- * (it may be cached/entered in-app), but it never enters `RunConfig`,
- * `--show-config`, or any log — only the gate reads it, and only the resolved
- * `entitlement` crosses the hexagonal boundary. `undefined` ⇒ the Free tier.
- */
-export function readLicenseKey(env: NodeJS.ProcessEnv): string | undefined {
-  return str(env.COMMIT_WHISPER_LICENSE_KEY);
-}
-
 /** One environment variable's diagnostic status — NAME + presence only, never the value. */
 export interface EnvVarStatus {
   name: string;
@@ -222,11 +211,11 @@ function isActiveKeyRow(rowProvider: Provider, active: Provider | undefined): bo
 
 /**
  * Diagnostics for the Doctor view (Story 6.3): EVERY provider's key env
- * var, the git token, and the license key — reported by NAME + set/missing only,
+ * var and the git token — reported by NAME + set/missing only,
  * never the value. Listing all providers lets a user see at a glance which
  * providers they could switch to; the currently-configured provider's row is
  * annotated "active provider". `set` is derived from the SAME
- * `readAiKey`/`readGitToken`/`readLicenseKey` logic those keys already use, so
+ * `readAiKey`/`readGitToken` logic those keys already use, so
  * the displayed presence can never drift from the real key resolution (e.g. the
  * gemini `GEMINI_API_KEY` alias, the git-token host fallbacks).
  */
@@ -241,11 +230,6 @@ export function readEnvDiagnostics(env: NodeJS.ProcessEnv, provider: Provider | 
       name: "COMMIT_WHISPER_GIT_TOKEN",
       set: readGitToken(env) !== undefined,
       note: "only needed for private remotes",
-    },
-    {
-      name: "COMMIT_WHISPER_LICENSE_KEY",
-      set: readLicenseKey(env) !== undefined,
-      note: "unlocks paid tiers when valid",
     },
   ];
 }

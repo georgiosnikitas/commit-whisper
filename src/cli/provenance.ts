@@ -3,7 +3,7 @@
  *
  * A PURE shaper that assembles the OPTIONAL `provenance` subtree (FR-17) from
  * facts the pipeline already holds — repo identity, scale, AI provider/model, the
- * injected run timestamp + tool version, and the resolved entitlement. No renderer
+ * injected run timestamp + tool version. No renderer
  * re-derives a provenance fact; it is sourced once here and emitted verbatim in the
  * JSON, then read by the HTML masthead/footer chips.
  *
@@ -18,7 +18,7 @@
 
 import { basename, resolve } from "node:path";
 
-import type { Branch, IsoDate, Provider, Tier } from "../config/run-config.js";
+import type { Branch, IsoDate, Provider } from "../config/run-config.js";
 import type { ReportProvenance } from "../assemble/report-schema.js";
 import { isRemoteTarget } from "../retrieve/target.js";
 import { stripTrailingSlashes } from "../shared/url.js";
@@ -29,7 +29,7 @@ export interface ProvenanceInput {
   branch: Branch;
   /** Total reachable commits from retrieval (`history.commits.length`). */
   totalCommits: number;
-  /** Commits actually analyzed after selection + the tier cap (`selection.history.commits.length`). */
+  /** Commits actually analyzed after selection. */
   analyzedCommits: number;
   /** Distinct `.mailmap`-canonicalized authors in the analyzed history; omitted if unavailable. */
   contributors?: number;
@@ -38,8 +38,6 @@ export interface ProvenanceInput {
   /** The injected determinism anchor (`RunConfig.analysisTimestamp`) — never `Date.now()`. */
   generatedAt: IsoDate;
   toolVersion: string;
-  tier: Tier;
-  commitCap?: number;
 }
 
 /** Build the `provenance` subtree from the run's contextual facts (pure). */
@@ -67,21 +65,11 @@ export function buildProvenance(input: ProvenanceInput): ReportProvenance {
     repo,
     scale,
     run: { generatedAt: input.generatedAt, toolVersion: input.toolVersion },
-    entitlement: buildEntitlement(input.tier, input.commitCap),
   };
   if (input.provider !== undefined && input.model !== undefined) {
     provenance.ai = { provider: input.provider, model: input.model };
   }
   return provenance;
-}
-
-/** The entitlement subtree: the tier always, the commit cap ONLY on the Free tier. */
-function buildEntitlement(tier: Tier, commitCap: number | undefined): NonNullable<ReportProvenance["entitlement"]> {
-  const entitlement: NonNullable<ReportProvenance["entitlement"]> = { tier };
-  if (tier === "free" && commitCap !== undefined) {
-    entitlement.commitCap = commitCap;
-  }
-  return entitlement;
 }
 
 /** The display label for the analyzed branch — the HEAD sentinel is omitted (undefined). */

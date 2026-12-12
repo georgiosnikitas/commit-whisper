@@ -3,7 +3,7 @@
  *
  * Validates that every required field is present (honoring the `aiMode: "off"`
  * short-circuit), assembles the `RunConfig` with the injected non-merged fields
- * (`analysisTimestamp`, `entitlement`, `provenance`), and deep-freezes it.
+ * (`analysisTimestamp`, `provenance`), and deep-freezes it.
  *
  * In a non-interactive context a required-missing field throws a typed
  * `MissingRequiredConfigError` -- NEVER a prompt (FR-15). Interactive
@@ -18,7 +18,6 @@
 
 import type {
   ConfigData,
-  Entitlement,
   IsoDate,
   PartialRunConfig,
   Provenance,
@@ -31,7 +30,6 @@ import { MissingRequiredConfigError } from "../shared/errors.js";
 export interface FinalizeContext {
   interactive: boolean;
   analysisTimestamp: IsoDate;
-  entitlement: Entitlement;
   /** Skip the required-field gap check (used by `--show-config` so it can always dump). */
   lenient?: boolean;
 }
@@ -72,7 +70,6 @@ export function finalizeRunConfig(
   const config = {
     ...partial,
     analysisTimestamp: ctx.analysisTimestamp,
-    entitlement: ctx.entitlement,
     provenance,
   } as RunConfig;
 

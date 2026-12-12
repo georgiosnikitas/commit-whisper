@@ -74,8 +74,6 @@ export function formatShowConfig(config: RunConfig, secrets: ShowConfigSecrets):
     "",
     "resolved:",
     `  analysisTimestamp = ${config.analysisTimestamp}`,
-    `  tier = ${config.entitlement.tier}`,
-    `  commitCap = ${config.entitlement.commitCap ?? UNSET}`,
     "",
     "secrets:",
     secretLine("aiKey", secrets.aiKey),

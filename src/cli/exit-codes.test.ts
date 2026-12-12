@@ -4,7 +4,6 @@ import { ExitCode, exitCodeForError, messageForError } from "./exit-codes.js";
 import {
   CommitWhisperError,
   InternalError,
-  LicenseError,
   MetricsError,
   MissingRequiredConfigError,
   NarrationError,
@@ -24,7 +23,6 @@ describe("ExitCode enum", () => {
       Metrics: 5,
       Narration: 6,
       Render: 7,
-      License: 8,
       Degraded: 9,
     });
   });
@@ -71,7 +69,6 @@ describe("error exit-code ↔ enum consistency", () => {
     { err: new MetricsError("x"), expected: ExitCode.Metrics },
     { err: new NarrationError("x"), expected: ExitCode.Narration },
     { err: new RenderError("x"), expected: ExitCode.Render },
-    { err: new LicenseError("x"), expected: ExitCode.License },
   ];
 
   for (const { err, expected } of pairs) {

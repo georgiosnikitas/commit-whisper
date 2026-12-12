@@ -3,7 +3,6 @@ import { describe, it, expect } from "vitest";
 import {
   CommitWhisperError,
   InternalError,
-  LicenseError,
   MetricsError,
   MissingRequiredConfigError,
   NarrationError,
@@ -53,7 +52,6 @@ describe("stage error hierarchy", () => {
     { Cls: MetricsError, exitCode: 5, code: "METRICS" },
     { Cls: NarrationError, exitCode: 6, code: "NARRATION" },
     { Cls: RenderError, exitCode: 7, code: "RENDER" },
-    { Cls: LicenseError, exitCode: 8, code: "LICENSE" },
   ] as const;
 
   for (const { Cls, exitCode, code } of cases) {

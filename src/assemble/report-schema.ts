@@ -21,11 +21,7 @@ import { SummarySchema, ExplanationSchema, CoachingSchema, MetricExplanationSche
 export const SCHEMA_VERSION = "1.0.0";
 
 /**
- * The AI provider / license tier enums — the schema equivalents of `RunConfig`'s
- * `Provider` / `Tier` string-literal unions (kept in lockstep with
- * `config/run-config.ts`). Defined inline (house style; cf. `MetricSchema`'s
- * group enum) rather than imported, so the read-back boundary owns its own closed
- * vocabulary.
+ * The schema owns its closed vocabulary for current providers and legacy tiers.
  */
 const ProviderSchema = z.enum(["ollama", "openai", "gemini", "anthropic", "openai-compatible"]);
 const TierSchema = z.enum(["free", "single-device", "unlimited"]);
@@ -90,7 +86,7 @@ export const NarrativeSchema = z
 /**
  * The Report-JSON `provenance` subtree (Story 4.7 — FR-17): an OPTIONAL third
  * sibling of `analysis` and `narrative` carrying the run's contextual facts (repo
- * identity, scale, AI provider/model, run timestamp/version, entitlement) so every
+ * identity, scale, AI provider/model, run timestamp/version) so every
  * renderer can display them without re-deriving them from the pipeline.
  *
  * Provenance is RUN METADATA, NOT ANALYSIS: the run-varying fields (the timestamp
@@ -136,6 +132,7 @@ export const ProvenanceSchema = z
       })
       .strict()
       .optional(),
+    // Read back older reports; new runs do not emit licensing metadata.
     entitlement: z
       .object({
         tier: TierSchema,

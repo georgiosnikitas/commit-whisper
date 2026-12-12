@@ -13,7 +13,6 @@
 export type Provider = "ollama" | "openai" | "gemini" | "anthropic" | "openai-compatible";
 export type OutputFormat = "html" | "markdown" | "terminal" | "json";
 export type AiMode = "required" | "auto" | "off";
-export type Tier = "free" | "single-device" | "unlimited";
 
 /** ISO-8601 date/timestamp string. Branded later if stricter typing is wanted. */
 export type IsoDate = string; // NOSONAR: intentional domain contract type (the single ISO-8601 anchor), kept by design
@@ -31,11 +30,6 @@ export type Branch =
   | { kind: "named"; name: string }
   | { kind: "all" }
   | { kind: "head" };
-
-export interface Entitlement {
-  tier: Tier;
-  commitCap?: number;
-}
 
 /**
  * The non-secret, user-supplyable config-data fields -- the surface the
@@ -70,12 +64,10 @@ export type PartialRunConfig = Partial<ConfigData>;
 
 /**
  * The frozen contract handed across the hexagonal boundary. Extends the
- * config-data surface with the three fields INJECTED by the config/license
- * layer (not user inputs, not merged).
+ * config-data surface with fields injected by the config layer, not merged.
  */
 export interface RunConfig extends ConfigData {
   analysisTimestamp: IsoDate; // C2 determinism anchor (never Date.now())
-  entitlement: Entitlement; // resolved by the license gate (Epic 7)
   provenance: Provenance; // P7: which layer set each config-data field
 }
 

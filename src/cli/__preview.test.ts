@@ -3,13 +3,11 @@ import { formatStatusReport } from "./interactive.js";
 
 test("preview", () => {
   const state = {
-    tier: "free",
     provider: "anthropic",
     llmModel: undefined,
     isRepo: true,
     cwdLabel: "~/Workspace/commit-whisper",
     branch: "main",
-    licensed: false,
   } as never;
   const env = [
     { name: "ANTHROPIC_API_KEY", set: false },

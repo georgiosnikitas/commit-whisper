@@ -122,7 +122,6 @@ src/
 ├── narrate/     # AI client, reachability preflight, grounding check
 ├── assemble/    # canonical Report JSON assembly + schema
 ├── render/      # HTML / Markdown / Terminal / JSON renderers
-├── license/     # license validation and tier resolution
 └── shared/      # errors, ui (stderr), Secret<string>, ports, types
 ```
 
@@ -132,6 +131,10 @@ enforced by ESLint.
 
 ## License
 
-[MIT](LICENSE) © Georgios Nikitas. The CLI and its source are MIT-licensed; paid
-tiers are enforced at runtime via an online license check (BYOK AI keys and git
-tokens stay on your machine).
+[MIT](LICENSE) © Georgios Nikitas. All features are available without a license key,
+and there is no built-in commit cap. Use `--max-commits` to limit a run.
+If you’re upgrading from a licensed version, you can remove the old
+`COMMIT_WHISPER_LICENSE_KEY` environment variable and `~/.commit-whisper/license.json`.
+
+If you find commit-whisper useful, you can [Buy Me a Coffee](https://buymeacoffee.com/georgiosnikitas)
+from the launchpad or in your browser. Support is optional and does not unlock features.

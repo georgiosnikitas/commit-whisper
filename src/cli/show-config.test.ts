@@ -40,11 +40,10 @@ describe("formatShowConfig", () => {
     expect(out).toContain("startDate = (unset)");
   });
 
-  it("includes the injected resolved fields (timestamp, tier, cap)", () => {
+  it("includes the resolved timestamp without license fields", () => {
     const out = formatShowConfig(makeConfig({}), {});
     expect(out).toContain("analysisTimestamp = 2026-01-01T00:00:00.000Z");
-    expect(out).toContain("tier = free");
-    expect(out).toContain("commitCap = 100");
+    expect(out).not.toMatch(/tier =|commitCap =/);
   });
 
   it("renders secrets as *** when present and (unset) when absent — never the value", () => {

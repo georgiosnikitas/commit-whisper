@@ -3,7 +3,7 @@
  *
  * One cheap round-trip to surface an unreachable/misconfigured provider early —
  * NEVER a paid `generateObject` dry run. The CLI shell (Story 1.8) runs this in
- * the pre-pipeline gate band (license -> preflight -> retrieve) and branches on
+ * the preflight before retrieval and branches on
  * `aiMode`: `off` skips, `required` hard-fails (exit 6) before any clone, `auto`
  * proceeds to the substrate (exit 9) when not reachable. This module only
  * performs the probe and reports reachability; it sets no exit code.

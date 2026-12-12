@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { main, type CliDeps } from "./cli.js";
 import { ExitCode } from "./exit-codes.js";
@@ -54,6 +54,26 @@ const BASE: CliDeps = {
 };
 
 describe("main — strict single-shot wiring", () => {
+  it("ignores a legacy license key without making a network request", async () => {
+    const r = recorder();
+    const cap = captureRun();
+    const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const code = await main([".", "--no-ai"], {
+        ...BASE,
+        env: { COMMIT_WHISPER_LICENSE_KEY: "retired-key" },
+        ui: r.ui,
+        run: cap.run,
+      });
+      expect(code).toBe(ExitCode.Success);
+      expect(cap.calls).toHaveLength(1);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("--no-ai resolves aiMode=off and runs single-shot, exit 0", async () => {
     const r = recorder();
     const cap = captureRun();
@@ -289,8 +309,6 @@ describe("main — zero-arg launchpad (Story 6.1)", () => {
     expect(state.llmModel).toBe("llama3");
     expect(state.branch).toBe("feature-x");
     expect(state.isRepo).toBe(true);
-    expect(state.tier).toBe("free");
-    expect(state.licensed).toBe(false);
     expect(lp.calls[0].helpText.length).toBeGreaterThan(0);
   });
 
@@ -566,207 +584,3 @@ describe("main — Settings config-file layer (Story 6.5)", () => {
     expect(lp.calls[0].state.llmModel).toBe("gpt-4o");
   });
 });
-
-describe("main — license entitlement gate (Story 7.1)", () => {
-  it("the default (no key) resolves the Free entitlement with the 100-commit cap (no network)", async () => {
-    const cap = captureRun();
-    await main([".", "--no-ai"], { ...BASE, env: {}, ui: recorder().ui, run: cap.run });
-    expect(cap.calls[0].config.entitlement).toEqual({ tier: "free", commitCap: 100 });
-  });
-
-  it("an injected entitlement flows into the resolved RunConfig (paid tier, no cap)", async () => {
-    const cap = captureRun();
-    await main([".", "--no-ai"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "unlimited" } }),
-      ui: recorder().ui,
-      run: cap.run,
-    });
-    expect(cap.calls[0].config.entitlement).toEqual({ tier: "unlimited" });
-  });
-
-  it("--show-config reflects the resolved tier", async () => {
-    const r = recorder();
-    await main([".", "--show-config"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "single-device" } }),
-      ui: r.ui,
-      writeStdout: r.writeStdout,
-    });
-    expect(r.stdout.join("")).toContain("tier = single-device");
-  });
-
-  it("a paid entitlement makes the 0-arg launchpad header show the real tier + licensed", async () => {
-    const lp = captureLaunchpad();
-    await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: {},
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "single-device" } }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-    });
-    expect(lp.calls[0].state.tier).toBe("single-device");
-    expect(lp.calls[0].state.licensed).toBe(true);
-  });
-
-  it("the license key never appears in a --show-config dump", async () => {
-    const r = recorder();
-    await main([".", "--show-config"], {
-      ...BASE,
-      env: { COMMIT_WHISPER_LICENSE_KEY: "LIC-SUPERSECRET" },
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "unlimited" } }),
-      ui: r.ui,
-      writeStdout: r.writeStdout,
-    });
-    expect(r.stdout.join("")).not.toContain("LIC-SUPERSECRET");
-  });
-});
-
-describe("main — fail-closed vs degrade-to-Free (Story 7.3)", () => {
-  it("a headless run with an unverified license FAILS CLOSED (exit 8, pipeline never runs) (AC1)", async () => {
-    const cap = captureRun();
-    const r = recorder();
-    const code = await main([".", "--no-ai"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "unverified", reason: "license revoked" }),
-      ui: r.ui,
-      run: cap.run,
-    });
-    expect(code).toBe(ExitCode.License);
-    expect(cap.calls).toHaveLength(0); // no analysis, no rendering
-  });
-
-  it("the fail-closed message names the license + COMMIT_WHISPER_LICENSE_KEY (validate-not-activate) (AC1)", async () => {
-    const r = recorder();
-    await main([".", "--no-ai"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "unverified", reason: "server unreachable" }),
-      ui: r.ui,
-      run: captureRun().run,
-    });
-    const errorText = r.errors.join("\n");
-    expect(errorText).toContain("server unreachable");
-    expect(errorText).toContain("COMMIT_WHISPER_LICENSE_KEY");
-    expect(errorText.toLowerCase()).toContain("validat");
-  });
-
-  it("--show-config stays lenient on an unverified license — dumps tier = free, no fail-closed (AC1 carve-out)", async () => {
-    const r = recorder();
-    const code = await main([".", "--show-config"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "unverified", reason: "transient" }),
-      ui: r.ui,
-      writeStdout: r.writeStdout,
-    });
-    expect(code).toBe(ExitCode.Success);
-    expect(r.stdout.join("")).toContain("tier = free");
-  });
-
-  it("an interactive run with an unverified license DEGRADES to Free + warns, never refusing (AC2)", async () => {
-    const lp = captureLaunchpad();
-    const r = recorder();
-    const code = await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: {},
-      resolveEntitlement: async () => ({ kind: "unverified", reason: "offline" }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-      ui: r.ui,
-    });
-    expect(code).toBe(ExitCode.Success);
-    expect(lp.calls[0].state.tier).toBe("free");
-    expect(lp.calls[0].state.licensed).toBe(false);
-    expect(r.warns.join("\n")).toContain("Free");
-  });
-
-  it("the headless run never constructs / calls an activator (CI validates, never activates) (AC1)", async () => {
-    const activatorCalls: string[] = [];
-    const cap = captureRun();
-    await main([".", "--no-ai"], {
-      ...BASE,
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "unlimited" } }),
-      activateLicense: async (_env, key) => {
-        activatorCalls.push(key);
-        return { ok: true, tier: "single-device" };
-      },
-      ui: recorder().ui,
-      run: cap.run,
-    });
-    expect(activatorCalls).toHaveLength(0); // the headless path validates, it never activates
-    expect(cap.calls).toHaveLength(1); // the resolved (paid) run proceeds
-  });
-});
-
-describe("main — license actions wiring (Story 7.2)", () => {
-  it("the 0-arg launchpad receives activate / deactivate / openUrl + the store/coffee URLs", async () => {
-    const lp = captureLaunchpad();
-    await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: {},
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "free", commitCap: 100 } }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-    });
-    expect(typeof lp.calls[0].activateLicense).toBe("function");
-    expect(typeof lp.calls[0].deactivateLicense).toBe("function");
-    expect(typeof lp.calls[0].openUrl).toBe("function");
-  });
-
-  it("the wired activate closure delegates to the injected action", async () => {
-    const lp = captureLaunchpad();
-    const calls: { key: string }[] = [];
-    await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: {},
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "free", commitCap: 100 } }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-      activateLicense: async (_env, key) => {
-        calls.push({ key });
-        return { ok: true, tier: "single-device" };
-      },
-    });
-    const outcome = await lp.calls[0].activateLicense!("LIC-XYZ");
-    expect(calls).toEqual([{ key: "LIC-XYZ" }]);
-    expect(outcome).toEqual({ ok: true, tier: "single-device" });
-  });
-
-  it("a COMMIT_WHISPER_STORE_URL override flows into the launchpad storeUrl", async () => {
-    const lp = captureLaunchpad();
-    await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: { COMMIT_WHISPER_STORE_URL: "https://my.store/buy" },
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "free", commitCap: 100 } }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-    });
-    expect(lp.calls[0].storeUrl).toBe("https://my.store/buy");
-  });
-
-  it("a COMMIT_WHISPER_RESTORE_URL override flows into the launchpad restoreUrl", async () => {
-    const lp = captureLaunchpad();
-    await main([], {
-      ...BASE,
-      stdinIsTTY: true,
-      stdoutIsTTY: true,
-      env: { COMMIT_WHISPER_RESTORE_URL: "https://my.orders/x" },
-      resolveEntitlement: async () => ({ kind: "resolved", entitlement: { tier: "free", commitCap: 100 } }),
-      gitRunner: repoRunner,
-      launchpad: lp.launchpad,
-    });
-    expect(lp.calls[0].restoreUrl).toBe("https://my.orders/x");
-  });
-});
-
-
-

@@ -7,7 +7,6 @@ import { MissingRequiredConfigError } from "../shared/errors.js";
 const ctx: FinalizeContext = {
   interactive: false,
   analysisTimestamp: "2026-06-13T00:00:00.000Z",
-  entitlement: { tier: "free" },
 };
 
 /** A merged partial with the always-present defaulted fields (post-merge state). */
@@ -30,7 +29,6 @@ describe("finalizeRunConfig — success", () => {
     expect(cfg.repoTarget).toBe("/repo");
     expect(cfg.aiMode).toBe("off");
     expect(cfg.analysisTimestamp).toBe("2026-06-13T00:00:00.000Z");
-    expect(cfg.entitlement).toEqual({ tier: "free" });
     expect(cfg.provenance).toEqual(provenance);
     expect(Object.isFrozen(cfg)).toBe(true);
     expect(() => {

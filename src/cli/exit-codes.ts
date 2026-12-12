@@ -25,7 +25,6 @@ export const ExitCode = {
   Metrics: 5,
   Narration: 6,
   Render: 7,
-  License: 8,
   Degraded: 9,
 } as const;
 
@@ -33,7 +32,7 @@ export type ExitCode = (typeof ExitCode)[keyof typeof ExitCode];
 
 /**
  * Resolve the exit code for any thrown value: a `CommitWhisperError` yields its own
- * `exitCode` (1-8); anything else is an unexpected internal failure (1).
+ * `exitCode`; anything else is an unexpected internal failure (1).
  */
 export function exitCodeForError(err: unknown): number {
   return err instanceof CommitWhisperError ? err.exitCode : ExitCode.Internal;

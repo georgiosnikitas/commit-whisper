@@ -1,5 +1,5 @@
 /**
- * Tiny URL string helpers shared across the provider/license clients.
+ * Tiny URL string helpers shared across URL consumers.
  */
 
 /**

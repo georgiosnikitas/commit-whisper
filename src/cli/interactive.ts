@@ -4,9 +4,8 @@
  * Reached ONLY by the bare zero-argument `commit-whisper` in an interactive TTY
  * (the STRICT truth table's one prompting row); any argument bypasses this for
  * strict single-shot. This module is the calm, line-oriented discovery menu: a
- * persistent header readiness line, a state-aware action list (license rows vary
- * by effective tier), keyboard navigation (via `@clack/prompts` `select`), and a
- * clean Esc/Quit that prints a short flags cheatsheet.
+ * persistent header readiness line, keyboard navigation (via `@clack/prompts`
+ * `select`), and a clean Esc/Quit that prints a short flags cheatsheet.
  *
  * Design: the MODEL is pure (`formatReadinessLine`, `buildLaunchpadOptions`) and
  * the DRIVER (`runLaunchpad`) loops over an INJECTED `select` so the whole thing
@@ -18,9 +17,8 @@
  * (cwd `.` or a prompted remote URL), ask only the optional scoping inputs
  * (limit · date range · output format) with defaults, run the pipeline through
  * an INJECTED `runAnalysis` executor, then echo the equivalent strict
- * single-shot command (`▸ Next time: …`) — the self-teaching bridge. Status
- * (6.3) · Settings (6.5) · license actions (Epic 7) stay "coming soon"
- * placeholders. All prompt chrome is stderr, so the stdout report never bleeds.
+ * single-shot command (`▸ Next time: …`) — the self-teaching bridge.
+ * All prompt chrome is stderr, so the stdout report never bleeds.
  */
 
 import { Writable } from "node:stream";
@@ -32,8 +30,7 @@ import { isCancel, multiselect as clackMultiselect, select as clackSelect, text 
 import type { EnvVarStatus } from "../config/env.js";
 import { aiKeyEnvVar } from "../config/env.js";
 import type { SettingsData } from "../config/config-store.js";
-import type { AiMode, Branch, OutputFormat, PartialRunConfig, Provider, Tier } from "../config/run-config.js";
-import type { ActivationOutcome, DeactivationOutcome } from "../license/actions.js";
+import type { AiMode, Branch, OutputFormat, PartialRunConfig, Provider } from "../config/run-config.js";
 import { ExitCode } from "./exit-codes.js";
 
 /** A launchpad row's stable identity (the value returned by the menu). */
@@ -43,21 +40,15 @@ export type LaunchpadAction =
   | "settings"
   | "status"
   | "help"
-  | "activate"
-  | "buy"
-  | "restore"
   | "coffee"
-  | "deactivate"
   | "quit";
 
 /**
  * A fully-resolved presentation snapshot — the menu does NO I/O of its own. The
- * caller (`cli/`) reads the env-configured AI, the entitlement, and the repo
+ * caller (`cli/`) reads the env-configured AI and the repo
  * context, and hands them here already resolved.
  */
 export interface LaunchpadState {
-  tier: Tier;
-  licensed: boolean;
   provider?: Provider;
   llmModel?: string;
   cwdLabel: string;
@@ -118,7 +109,7 @@ export type Reachability =
 /**
  * The effective NON-SECRET config knobs surfaced in the Doctor "Config"
  * and "Operational" blocks — the everyday options not already on the
- * AI/License/Repository lines. Each scope/AI knob is the resolver-precedence
+ * AI/Repository lines. Each scope/AI knob is the resolver-precedence
  * value (config < env) or `undefined` when unset, so the view can show the
  * configured value or the documented default. `logLevel`/`color` are the already
  * resolved operational state (env + TTY), injected by `cli/`.
@@ -186,16 +177,8 @@ export interface LaunchpadDeps {
    * WITHOUT restarting the launchpad. Absent ⇒ the header is left as-is.
    */
   reloadAiState?: () => Promise<{ provider?: Provider; llmModel?: string }>;
-  /** Activate a license key (Story 7.2) — the only in-app key entry; injected by `cli/`. */
-  activateLicense?: (licenseKey: string) => Promise<ActivationOutcome>;
-  /** Deactivate this device's license (Story 7.2) — frees the activation; injected by `cli/`. */
-  deactivateLicense?: () => Promise<DeactivationOutcome>;
-  /** Open a URL in the browser (Story 7.2 Buy/Restore + Coffee); injected by `cli/`. */
+  /** Open the support link in the browser; injected by `cli/`. */
   openUrl?: (url: string) => Promise<void>;
-  /** The Buy (store / checkout) hand-off URL; injected by `cli/`. */
-  storeUrl?: string;
-  /** The Restore-purchase hand-off URL (the customer's orders page); injected by `cli/`. */
-  restoreUrl?: string;
   /** The voluntary Buy-Me-a-Coffee URL; injected by `cli/`. */
   coffeeUrl?: string;
   /**
@@ -248,24 +231,6 @@ export const NO_AI_FIX = [
 export const NO_AI_INTERSTITIAL = ["Analysis needs an AI provider — every run narrates with an LLM.", NO_AI_FIX].join(
   "\n",
 );
-
-const TIER_LABEL: Record<Tier, string> = {
-  free: "Free",
-  "single-device": "Single-device",
-  unlimited: "Unlimited",
-};
-
-/**
- * Color the tier label by entitlement: paid tiers (Single-device/Unlimited)
- * green, Free red. Colour is gated by an explicit `color` decision (resolved
- * from env + TTY by `cli/`), NOT picocolors' ambient detection — so non-TTY /
- * captured output (pipes, tests) stays plain regardless of `FORCE_COLOR`.
- */
-function tierSegment(tier: Tier, color: boolean): string {
-  const c = pc.createColors(color);
-  const label = TIER_LABEL[tier];
-  return tier === "free" ? c.red(label) : c.green(label);
-}
 
 /** The output-format picker rows (the resolver tokens — `markdown`, not the `md` extension). */
 const OUTPUT_FORMAT_OPTIONS: { value: OutputFormat; label: string }[] = [
@@ -323,45 +288,30 @@ function cwdSegment(state: LaunchpadState): string {
 }
 
 /**
- * The persistent header readiness line (AC2): `<tier> · AI: <provider (model) |
+ * The persistent header readiness line (AC2): `AI: <provider (model) |
  * ⚠ not configured> · cwd: <path> (<branch>) | — (not a git repo)`.
  */
-export function formatReadinessLine(state: LaunchpadState, color = false): string {
-  return `${tierSegment(state.tier, color)} · AI: ${aiSegment(state)} · cwd: ${cwdSegment(state)}`;
+export function formatReadinessLine(state: LaunchpadState): string {
+  return `AI: ${aiSegment(state)} · cwd: ${cwdSegment(state)}`;
 }
 
-/**
- * The ordered, grouped, state-aware menu (AC1, AC3): ACT (analyze cwd/remote) →
- * ORIENT (settings/status/help) → LICENSE (by effective state) → Quit (always
- * last). Every option carries a non-empty text `label`.
- */
-export function buildLaunchpadOptions(state: LaunchpadState): LaunchpadOption[] {
-  const options: LaunchpadOption[] = [
+export function buildLaunchpadOptions(): LaunchpadOption[] {
+  return [
     { value: "analyze-cwd", label: "Analyze this repository", hint: "the current directory" },
     { value: "analyze-remote", label: "Analyze a remote repository", hint: "clone a URL" },
     { value: "settings", label: "Settings", hint: "provider, model, default format" },
     { value: "status", label: "Doctor", hint: "diagnose your setup" },
     { value: "help", label: "Help", hint: "show the flag reference" },
+    { value: "coffee", label: "Buy Me a Coffee", hint: "optional support" },
+    { value: "quit", label: "Quit", hint: "esc" },
   ];
-  if (state.licensed) {
-    options.push({ value: "deactivate", label: "Deactivate license", hint: "free this device" });
-  } else {
-    options.push(
-      { value: "activate", label: "Activate license", hint: "enter your license key" },
-      { value: "buy", label: "Buy a license", hint: "opens the store in your browser" },
-      { value: "restore", label: "Restore a purchase", hint: "opens your Lemon Squeezy orders" },
-      { value: "coffee", label: "Buy Me a Coffee" },
-    );
-  }
-  options.push({ value: "quit", label: "Quit", hint: "esc" });
-  return options;
 }
 
 // ── Doctor (Story 6.3) ─────────────────────────────────────────────────────────────
 
 /**
  * Column where the primary Doctor values begin — the longest label
- * ("Repository", 10) plus a 2-space gutter — so the License / AI / Repository
+ * ("Repository", 10) plus a 2-space gutter — so the AI / Repository
  * values line up in one straight vertical column.
  */
 const STATUS_LABEL_WIDTH = 12;
@@ -529,19 +479,10 @@ export function formatStatusReport(
   reachability: Reachability,
   config?: DoctorConfig,
 ): string {
-  // License tier + AI provider/model share a trailing column (the free-tier cap
-  // note / the reachability status), aligned to whichever head is longer + a
-  // 3-space gutter so both annotations begin in one straight vertical column.
-  const licenseHead = `${statusLabel("License")}${TIER_LABEL[state.tier]}`;
-  const aiHead = `${statusLabel("AI")}${aiSegment(state)}`;
-  const annotationColumn = Math.max(licenseHead.length, aiHead.length) + 3;
-  const licenseLine =
-    state.tier === "free" ? `${licenseHead.padEnd(annotationColumn)}100-commit cap` : licenseHead;
-  const aiLine = `${aiHead.padEnd(annotationColumn)}${reachabilityAnnotation(reachability)}`;
+  const aiLine = `${statusLabel("AI")}${aiSegment(state)}   ${reachabilityAnnotation(reachability)}`;
   const lines = [
     "Doctor",
     "",
-    licenseLine,
     aiLine,
     repositoryLine(state),
     ...environmentBlock(envVars),
@@ -1056,88 +997,16 @@ function assembleSettings(input: {
   return data;
 }
 
-// ── License screens (Story 7.2) ─────────────────────────────────────────────
-
 /**
- * Activate license (AC2) — the ONLY in-app key entry. Prompt for the key (not a
- * secret — entered in-app), activate online, and report the outcome. A cancel
- * saves nothing; an action throw degrades to a calm message (never crash the menu).
+ * Open the optional support page. If the browser fails to open, leave a copyable URL.
  */
-async function runActivate(deps: LaunchpadDeps, output: Writable): Promise<void> {
-  const prompts = deps.prompts ?? clackGuidedPrompts(output);
-  const key = await prompts.text({ message: "License key", placeholder: "from the store or your purchase email" });
-  if (key === null) {
-    return;
-  }
-  if (deps.activateLicense === undefined) {
-    return;
-  }
-  try {
-    const outcome = await deps.activateLicense(key);
-    if (outcome.ok) {
-      // Reflect the new entitlement in the live state so the menu re-pins the
-      // deactivation row (and the header tier) on the next loop — no restart.
-      deps.state.licensed = true;
-      deps.state.tier = outcome.tier;
-      writeLine(output, `✓ License activated — ${TIER_LABEL[outcome.tier]} tier.`);
-    } else {
-      writeLine(output, `⚠ ${outcome.reason}`);
-    }
-  } catch (err) {
-    writeLine(output, `⚠ Could not activate: ${err instanceof Error ? err.message : "request failed"}`);
-  }
-}
-
-/**
- * Deactivate license (AC3) — free this device's activation so the license can
- * move. A confirm guards it; a throw degrades to a calm message.
- */
-async function runDeactivate(deps: LaunchpadDeps, output: Writable): Promise<void> {
-  const prompts = deps.prompts ?? clackGuidedPrompts(output);
-  const choice = await prompts.selectOne({
-    message: "Deactivate this device's license? It frees the activation so you can move machines.",
-    options: [
-      { value: "deactivate", label: "Deactivate" },
-      { value: "cancel", label: "Cancel" },
-    ],
-    initialValue: "cancel",
-  });
-  if (choice === null || choice === "cancel") {
-    return;
-  }
-  if (deps.deactivateLicense === undefined) {
-    return;
-  }
-  try {
-    const outcome = await deps.deactivateLicense();
-    if (outcome.ok) {
-      // Drop back to the free tier in the live state so the menu re-pins the
-      // activation rows (and the header tier) on the next loop — no restart.
-      deps.state.licensed = false;
-      deps.state.tier = "free";
-      writeLine(output, "✓ License deactivated — freed on this device. Re-activate anytime with your key.");
-    } else {
-      writeLine(output, `⚠ ${outcome.reason}`);
-    }
-  } catch (err) {
-    writeLine(output, `⚠ Could not deactivate: ${err instanceof Error ? err.message : "request failed"}`);
-  }
-}
-
-/**
- * A browser hand-off (Buy/Restore AC1 + Buy-Me-a-Coffee): open a URL, never
- * collect anything. On any open failure the URL is printed plainly so it stays
- * copyable (never a dead-end).
- */
-async function runOpenUrl(deps: LaunchpadDeps, url: string, label: string, note: string, output: Writable): Promise<void> {
-  writeLine(output, `Opening ${label} in your browser…`);
-  if (note !== "") {
-    writeLine(output, note);
-  }
+async function runCoffee(deps: LaunchpadDeps, output: Writable): Promise<void> {
+  const url = deps.coffeeUrl ?? DEFAULT_COFFEE_URL;
   if (deps.openUrl === undefined) {
     writeLine(output, url);
     return;
   }
+  writeLine(output, "Opening Buy Me a Coffee in your browser…");
   try {
     await deps.openUrl(url);
   } catch {
@@ -1145,15 +1014,7 @@ async function runOpenUrl(deps: LaunchpadDeps, url: string, label: string, note:
   }
 }
 
-const BUY_NOTE =
-  "commit-whisper never handles payment — checkout happens in your browser. After buying, return and choose “Activate license”.";
-const RESTORE_NOTE =
-  "commit-whisper never handles payment. Find your license key in your Lemon Squeezy orders, then return and choose “Activate license”.";
-
-/** Default browser hand-off URLs (deployment-overridable via `cli/` from the environment). */
-export const DEFAULT_STORE_URL = "https://georgiosnikitas.lemonsqueezy.com/";
-export const DEFAULT_RESTORE_URL = "https://app.lemonsqueezy.com/my-orders";
-export const DEFAULT_COFFEE_URL = "https://buymeacoffee.com/georgiosnikitas";
+const DEFAULT_COFFEE_URL = "https://buymeacoffee.com/georgiosnikitas";
 
 /**
  * Dispatch one chosen launchpad action. Returns `"quit"` to end the session
@@ -1181,20 +1042,8 @@ async function dispatchAction(deps: LaunchpadDeps, action: LaunchpadAction, outp
     case "settings":
       await runSettings(deps, output);
       return "continue";
-    case "activate":
-      await runActivate(deps, output);
-      return "continue";
-    case "deactivate":
-      await runDeactivate(deps, output);
-      return "continue";
-    case "buy":
-      await runOpenUrl(deps, deps.storeUrl ?? DEFAULT_STORE_URL, "the store", BUY_NOTE, output);
-      return "continue";
-    case "restore":
-      await runOpenUrl(deps, deps.restoreUrl ?? DEFAULT_RESTORE_URL, "your Lemon Squeezy orders", RESTORE_NOTE, output);
-      return "continue";
-    case "coffee": // the voluntary support link.
-      await runOpenUrl(deps, deps.coffeeUrl ?? DEFAULT_COFFEE_URL, "Buy Me a Coffee", "", output);
+    case "coffee":
+      await runCoffee(deps, output);
       return "continue";
     default:
       return assertNeverAction(action);
@@ -1221,21 +1070,19 @@ export async function runLaunchpad(deps: LaunchpadDeps): Promise<number> {
 
   const writeHeader = (): void => {
     writeLine(output, LAUNCHPAD_TAGLINE);
-    writeLine(output, formatReadinessLine(deps.state, deps.doctorConfig?.color));
+    writeLine(output, formatReadinessLine(deps.state));
   };
 
   if (!repaint) {
     writeHeader();
   }
 
+  const options = buildLaunchpadOptions();
   for (;;) {
     if (repaint) {
       clearScreen(output);
       writeHeader();
     }
-    // Rebuild every loop: a license activate/deactivate mutates `deps.state`, so
-    // the menu rows (and header tier) must re-derive from the current state.
-    const options = buildLaunchpadOptions(deps.state);
     const action = (await select({ message: "What would you like to do?", options })) ?? "quit";
     if ((await dispatchAction(deps, action, output)) === "quit") {
       return ExitCode.Success;

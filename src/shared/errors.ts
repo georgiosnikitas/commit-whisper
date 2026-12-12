@@ -99,10 +99,3 @@ export class RenderError extends CommitWhisperError {
     super(message, "RENDER", 7, options);
   }
 }
-
-/** Exit 8 — a license-gate failure. */
-export class LicenseError extends CommitWhisperError {
-  constructor(message: string) {
-    super(message, "LICENSE", 8);
-  }
-}

@@ -26,7 +26,6 @@ describe("resolveRunConfig — end to end", () => {
     expect(cfg.repoTarget).toBe("/repo");
     expect(cfg.provenance.repoTarget).toBe("default");
     expect(cfg.timezone).toBe("UTC");
-    expect(cfg.entitlement).toEqual({ tier: "free", commitCap: 100 });
     expect(cfg.analysisTimestamp).toBe(TS);
     expect(Object.isFrozen(cfg)).toBe(true);
   });
@@ -92,10 +91,6 @@ describe("resolveRunConfig — end to end", () => {
     expect(cfg.provider).toBeUndefined(); // not thrown — `--show-config` can still dump it
   });
 
-  it("passes through an injected entitlement (license gate stand-in)", () => {
-    const cfg = resolveRunConfig(headless({ entitlement: { tier: "unlimited" } }));
-    expect(cfg.entitlement).toEqual({ tier: "unlimited" });
-  });
 
   it("reads the env layer (a COMMIT_WHISPER_* var lands with env provenance)", () => {
     const cfg = resolveRunConfig(headless({ env: { COMMIT_WHISPER_MAX_COMMITS: "42" } }));
