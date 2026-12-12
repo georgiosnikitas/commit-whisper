@@ -216,7 +216,7 @@ jobs:
 
   update-homebrew-tap:
     name: update the Homebrew tap
-    needs: publish-npm # the npm tarball must exist on the registry first
+    needs: publish-npm # wait for publish to succeed before polling the registry
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -226,24 +226,34 @@ jobs:
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Checksum the published npm tarball
+      - name: Wait for and checksum the canonical npm tarball
         id: sha
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
           TARBALL="https://registry.npmjs.org/commit-whisper/-/commit-whisper-${VERSION}.tgz"
           EMPTY="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-          # The registry can cache a pre-publication 404. Use a fresh URL on
-          # each checksum attempt, but keep the canonical URL in the formula.
-          for attempt in {1..10}; do
-            if SHA256="$(curl -fsSL --max-time 20 "${TARBALL}?ci=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}" | shasum -a 256 | awk '{print $1}')" \
+          # npm can accept a publish before the tarball is downloadable. Poll
+          # the formula's URL past the CDN's observed five-minute 404 cache.
+          WAIT_SECONDS=600
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while :; do
+            if SHA256="$(curl -fsSL --max-time 20 "$TARBALL" | shasum -a 256 | awk '{print $1}')" \
               && [[ -n "$SHA256" && "$SHA256" != "$EMPTY" ]]; then
-              echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+              {
+                echo "url=${TARBALL}"
+                echo "sha256=${SHA256}"
+              } >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if [ "$attempt" -lt 10 ]; then sleep 6; fi
+            remaining=$((deadline - SECONDS))
+            if (( remaining <= 0 )); then break; fi
+            delay=$((remaining < 20 ? remaining : 20))
+            echo "npm tarball isn't ready; retrying in ${delay}s (${remaining}s left)." >&2
+            sleep "$delay"
           done
-          echo "ERROR: could not fetch/checksum commit-whisper@${VERSION} from npm" >&2
+          echo "ERROR: npm tarball was not ready after ${WAIT_SECONDS}s: ${TARBALL}" >&2
           exit 1
 
       - name: Check out the Homebrew tap
@@ -254,7 +264,7 @@ jobs:
 
       - name: Regenerate the formula from the npm tarball
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          TARBALL_URL: ${{ steps.sha.outputs.url }}
           SHA256: ${{ steps.sha.outputs.sha256 }}
         run: |
           set -euo pipefail
@@ -267,7 +277,7 @@ jobs:
             homepage "https://github.com/georgiosnikitas/commit-whisper"
           HEAD_EOF
           cat >> Formula/commit-whisper.rb << DYNAMIC_EOF
-            url "https://registry.npmjs.org/commit-whisper/-/commit-whisper-${VERSION}.tgz"
+            url "${TARBALL_URL}"
             sha256 "${SHA256}"
           DYNAMIC_EOF
           cat >> Formula/commit-whisper.rb << 'TAIL_EOF'
