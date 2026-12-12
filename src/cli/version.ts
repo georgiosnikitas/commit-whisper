@@ -6,4 +6,4 @@
  * two never drift.
  */
 
-export const VERSION = "1.1.8";
+export const VERSION = "1.1.9";
