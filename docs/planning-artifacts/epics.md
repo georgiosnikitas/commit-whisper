@@ -35,6 +35,8 @@ This document provides the complete epic and story breakdown for commit-whisper,
 - **FR-14 — Interactive (developer) execution:** The bare zero-argument `commit-whisper` in an interactive terminal is the product's single interactive entry point — a discovery **menu** + guided prompts collecting only needed inputs, escapable, with visible phase progress; on completion it surfaces the equivalent non-interactive command (self-teaching). **Menu action set, conditioned on effective license state:** Analyze this repository (cwd) · Analyze a remote repository · Doctor (tier, configured provider, which required env vars set vs missing) · Help · Activate license `[unlicensed]` · **Buy / Restore license** `[unlicensed]` (buy or recover a license) · Buy Me a Coffee `[unlicensed only; hidden when licensed]` · Deactivate license `[licensed]` · Quit (Esc). The menu never collects secrets (names the env var; may accept a license key, which is not a secret). First run with a missing secret names the exact env var (never prompts/stores). Ships as a self-contained executable.
 - **FR-15 — Headless / CI execution:** Any invocation with ≥1 argument (any context) is strict single-shot — never opens the menu, never prompts; runs immediately when required inputs are satisfied. Missing required input hard-fails immediately with a typed error + machine-readable exit code (no prompt, no hang); zero-arg in a non-TTY context also fails fast. Reads config from env/config/flags (secrets env-only); the paid license key is supplied via env var and the runner **validates** (not activates), failing closed on validation failure. **Headless/CI defaults to metrics-only** (`aiMode: off`) — no forced per-run inference — with a one-line nudge that narrative is available interactively or via `--ai`. **Operational flags/env:** `--ai`/`--no-ai`, `--show-config` (resolved config + per-field provenance, secrets `***`, then exit), `--non-interactive`, `--config <path>`, `--no-open`, `--verbose`/`--quiet`, `--version`, `NO_COLOR`/`FORCE_COLOR`. **Config/cache home `~/.commit-whisper`** holds the config file + cached license activation-instance id (never secrets). Predictable artifact output paths.
 - **FR-16 — Enforce license tiers:** Free / Single-device / Unlimited-Automation enforced via online Lemon Squeezy validation at startup before analysis. Free = 100-commit cap (makes no call). Single-device is bound via a server-side activation instance (second device refused; `deactivate` frees an activation to move machines). Unlimited permits many activations including CI. Interactive degrades to the Free cap when validation cannot complete; headless fails closed (exit 8); an explicit invalid/revoked response grants no paid features in either mode. License enforcement never transmits repository data.
+- **FR-18 — Open access — no license gate, no commit cap** *(amendment 2026-12-13; supersedes FR-16 and the licensing clauses of FR-3/FR-14/FR-15/FR-17)*: No license key, activation, online validation, tiers, or Free-tier cap. Every feature is available on every run; `--max-commits` is the only cap. Exit code 8 is retired (not reused). A legacy `COMMIT_WHISPER_LICENSE_KEY` and `~/.commit-whisper/license.json` are ignored. New Report JSON omits `provenance.entitlement`, but the read-back schema still accepts it for older reports.
+- **FR-19 — Voluntary Buy Me a Coffee support** *(amendment 2026-12-13)*: The launchpad always shows **Buy Me a Coffee** (*optional support*) in a fixed menu (Analyze cwd · Analyze remote · Settings · Doctor · Help · Buy Me a Coffee · Quit). It is a browser hand-off with a copyable-URL fallback; `COMMIT_WHISPER_COFFEE_URL` overrides the default link. Support never unlocks or gates features. Headless/CI and rendered reports carry no support link.
 
 ### NonFunctional Requirements
 
@@ -119,6 +121,8 @@ _Technical requirements derived from the Architecture document that shape implem
 | FR-14 Interactive execution | Epic 6 | |
 | FR-15 Headless / CI execution | Epic 1 (strict single-shot) | Ops flags in Epic 6; CI license in Epic 7 |
 | FR-16 Enforce license tiers | Epic 7 | Free-tier cap in Epic 2 |
+| FR-18 Open access (no license, no cap) | Epic 8 | Supersedes FR-16; removes Epic 7 licensing + Story 2.7 cap |
+| FR-19 Voluntary Buy Me a Coffee | Epic 8 | Launchpad action; README badge |
 
 _NFRs are cross-cutting and verified within the epics that realize them: determinism (NFR-3) via Epic 1's harness extended through Epic 2; performance (NFR-4) across Epics 2/3; privacy & security (NFR-1/2) across Epics 3/5/7; network (NFR-5) in Epic 7; portability (NFR-6) in Epic 7's SEA spike; trust/accuracy (NFR-7) in Epic 3._
 
@@ -151,6 +155,10 @@ A newcomer gets a guided, self-teaching first run. Adds the zero-arg launchpad m
 ### Epic 7: Licensing & Distribution
 The product can be monetized and shipped. Adds online Lemon Squeezy license validation, the three tiers, activate / deactivate / buy-restore flows, fail-closed (headless) versus degrade-to-Free (interactive) behavior, CI validate-not-activate, the `~/.commit-whisper` config home, and the Node SEA self-contained-binary packaging spike across macOS/Linux/Windows.
 **FRs covered:** FR-16 (full enforcement), FR-15 (license validation in CI)
+
+### Epic 8: Open Access & Voluntary Support *(amendment 2026-12-13 — shipped in v1.1.6)*
+Every user gets the whole product with no license and no cap, and can optionally say thanks. Removes the Epic 7 licensing subsystem (Lemon Squeezy gate, tiers, activate/deactivate/buy-restore, fail-closed/degrade) and the Story 2.7 Free-tier cap. Retires exit code 8 while keeping older reports readable. Makes **Buy Me a Coffee** a fixed, always-visible, non-gating launchpad action. Story 7.4 (SEA packaging spike) is unaffected.
+**FRs covered:** FR-18, FR-19 (supersedes FR-16; updates FR-3/FR-14/FR-15/FR-17)
 
 ## Epic 1: Foundation & Walking Skeleton
 
@@ -808,3 +816,76 @@ So that I can run commit-whisper with no prerequisites.
 **Then** interactive prompts, raw-mode stdin, and ANSI rendering work correctly from the packaged binary,
 **And** git retrieval works via the system `git` shell-out (no native bindings) from the packaged binary,
 **And** if SEA proves unviable on a platform the spike records `pkg`/`nexe` as the fallback.
+
+## Epic 8: Open Access & Voluntary Support
+
+*(Amendment 2026-12-13.)* Remove licensing so the full product is free with no cap, and offer voluntary, non-gating support. Stories 8.1–8.3 shipped together in v1.1.6 (`b76636a`). They supersede Stories 2.7, 7.1, 7.2, and 7.3, whose files remain as history.
+
+### Story 8.1: Remove the license gate, tiers, and Free-tier cap
+
+As any user (interactive or CI),
+I want every feature on every run with no license key and no commit cap,
+So that I can analyze full histories without activation, network licensing calls, or tier limits.
+
+**Acceptance Criteria:**
+
+**Given** any invocation (zero-arg interactive or single-shot/CI),
+**When** commit-whisper starts,
+**Then** no license check runs and no licensing network request is made (no Lemon Squeezy activate/validate/deactivate),
+**And** the frozen `RunConfig` carries no `entitlement`, and `--show-config` prints no `tier` / `commitCap`.
+
+**Given** a repository with more than 100 in-scope commits and no `--max-commits`,
+**When** the run selects commits,
+**Then** every in-scope commit is analyzed and no "Free tier cap" truncation notice is emitted,
+**And** when `--max-commits N` is set, selection applies no-merges → author → date range → most-recent `N`, with `--max-commits` as the only cap.
+
+**Given** the interactive launchpad and Doctor,
+**When** they render,
+**Then** the header readiness line reads `AI: <provider (model)> · cwd: <path>` with no tier segment,
+**And** Doctor shows no License line and no 100-commit-cap note,
+**And** the Activate / Buy-Restore / Deactivate license actions no longer exist.
+
+### Story 8.2: Buy Me a Coffee launchpad action
+
+As a user who finds commit-whisper valuable,
+I want an optional way to support it from the menu,
+So that I can say thanks without anything being locked behind payment.
+
+**Acceptance Criteria:**
+
+**Given** the zero-arg interactive launchpad in any state,
+**When** the menu renders,
+**Then** it shows the fixed list Analyze this repository · Analyze a remote repository · Settings · Doctor · Help · **Buy Me a Coffee** (hint *optional support*) · Quit, and Buy Me a Coffee is never hidden.
+
+**Given** the user chooses Buy Me a Coffee,
+**When** a browser opener is available,
+**Then** commit-whisper prints "Opening Buy Me a Coffee in your browser…" and opens `COMMIT_WHISPER_COFFEE_URL` (trimmed, non-empty) or else `https://buymeacoffee.com/georgiosnikitas`,
+**And** if opening fails it prints "Could not open a browser — visit: <url>", and with no opener it prints the bare URL,
+**And** the launchpad returns to the menu, with nothing collected, no payment handled in the terminal, and no feature change.
+
+**Given** a single-shot / CI run or any rendered report,
+**When** it completes,
+**Then** no support link, nudge, or prompt appears in its output or on stdout,
+**And** the README carries a Buy Me a Coffee badge and a note that support is optional and unlocks nothing.
+
+### Story 8.3: Legacy licensing compatibility and exit-code retirement
+
+As a user upgrading from a licensed version,
+I want leftover licensing artifacts to be harmless,
+So that my CI and older reports keep working without changes.
+
+**Acceptance Criteria:**
+
+**Given** a leftover `COMMIT_WHISPER_LICENSE_KEY` env var or `~/.commit-whisper/license.json`,
+**When** commit-whisper runs (any mode),
+**Then** both are ignored with no warning, no error, and no network request, and Doctor no longer lists the license variable.
+
+**Given** the exit-code enum,
+**When** any run ends,
+**Then** the code is one of 0–7 or 9, and code 8 (license) is retired and never reused.
+
+**Given** a new run,
+**When** the Report JSON is assembled,
+**Then** `provenance` contains no `entitlement`,
+**And** given an older report that contains `provenance.entitlement {tier, commitCap?}`, it still validates against the read-back schema and renders, showing the legacy Free-tier cap line only when `tier` is `"free"`,
+**And** `schemaVersion` remains `"1.0.0"`.

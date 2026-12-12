@@ -1095,6 +1095,123 @@ pass touches **architecture only**). Grounded in `src/render/html/svg.ts`, `char
 `html-renderer.ts`, and `inter-font.ts`. Downstream ripples flagged for the UX designer
 (*TEMPLATE-HTML* chart spec) and the PM (provenance / masthead metadata).
 
+## ADRs — Licensing Removal & Voluntary Support (2026-12-13)
+
+Three decisions recording the removal of the Lemon Squeezy licensing subsystem (`b76636a`,
+shipped in v1.1.6) and the voluntary Buy Me a Coffee support action.
+They mirror PRD **FR-18 / FR-19 / §9.1 / §12 #21** and **supersede I3** and every
+licensing-related clause elsewhere in this document (indexed under *Superseded passages*
+below). As with the earlier dated passes, the superseded text is **kept as history**. Where it
+conflicts with these ADRs, the ADRs win.
+
+**What did NOT change:** the hexagonal boundary (only `cli/` + `config/` touch argv/env/prompts),
+the frozen-`RunConfig` pattern (one field fewer — `entitlement` — see L1), the two-phase
+resolver precedence (config < env < flags), stream
+discipline, env-only secrets, the `aiMode` fail-open / metrics-only model (exit 9), stateless
+retrieval, and the deterministic `analysis` subtree.
+
+### ADR L1 — Remove the license gate, tiers, and Free-tier cap (supersedes I3)
+
+- **Context.** I3 locked online Lemon Squeezy validation (`activate` / `validate` /
+  `deactivate` via global `fetch`), server-side activation instances, a cached
+  activation-instance id under `~/.commit-whisper`, headless fail-closed (exit 8), interactive
+  degrade-to-Free, and a Free 100-commit cap composed into commit selection (Story 2.7).
+- **Decision.** Delete the subsystem outright. The whole `src/license/` module (`lemonsqueezy`,
+  `store`, `tiers`, `gate`, `actions`) and `LicenseError` are removed. `RunConfig` loses
+  `entitlement` (and the `Tier` / `Entitlement` types), and `finalizeRunConfig` no longer
+  injects it. `readLicenseKey` and the `COMMIT_WHISPER_LICENSE_KEY` diagnostics row are gone.
+  Commit selection collapses to `selectCommits`: no-merges → author → date range →
+  `maxCommits` (if set). `commitCap`, `minCap`, `selectCommitsWithNotice`, and the
+  `TruncationNotice` are removed, so the "Analyzed N of M — Free tier cap" stderr line no
+  longer exists. The pipeline gate band is now just the `aiMode`-gated provider preflight
+  before retrieval.
+- **Rationale.** The licensing machinery was the product's only commerce coupling and its
+  largest source of failure modes (network at startup, CI fail-closed, activation limits).
+  Removing it makes every run offline-capable apart from a remote clone and BYOK cloud-LLM
+  calls (preflight + narration), and removes a third-party runtime integration.
+- **Consequences.**
+  - **External integrations drop from three to two:** **System `git`** (shell-out) and the
+    **BYOK LLM provider** — the *Lemon Squeezy* entry in *External Integrations* is retired.
+  - **NFR-5 (network) narrows** to a remote clone plus a configured cloud LLM (none at all for
+    a local repo + local Ollama), and no license key or device identifier is ever sent.
+  - **Legacy inputs are inert.** A stale `COMMIT_WHISPER_LICENSE_KEY` is ignored silently (a
+    CLI test asserts this), and `~/.commit-whisper/license.json` is never read. The config
+    home now holds only the non-secret Settings config.
+  - `--show-config` no longer prints `tier` / `commitCap`.
+- **Status.** Accepted / Implemented — 2026-12-12.
+
+### ADR L2 — Retire exit code 8; keep legacy `entitlement` readable
+
+- **Decision — exit codes.** `ExitCode.License` (8) is **removed and not reused**. The enum is
+  0 success · 1 internal · 2 usage · 3 missing input · 4 retrieve · 5 metrics · 6 narration ·
+  7 render · 9 completed-degraded. Leaving the gap means a CI script that branched on 8 can
+  never misread a different failure as a license failure.
+- **Decision — Report JSON.** New runs **do not write** `provenance.entitlement`
+  (`buildProvenance` drops it), and the run is no longer a source of tier or cap facts. The
+  read-back `ProvenanceSchema` **keeps** the optional `entitlement {tier, commitCap?}` (with the
+  closed legacy `TierSchema` enum), so reports produced by licensed versions still validate at
+  the Report-JSON-in checkpoint. The HTML / Markdown / terminal renderers render the Free-tier
+  cap line **only** when such a legacy subtree says `tier: "free"`. New reports therefore never
+  show it.
+- **Rationale.** Removing an optional field on write while still accepting it on read is
+  back-compatible both ways. `schemaVersion` stays `"1.0.0"`, and the byte-stable `analysis`
+  trend-diff target is untouched (entitlement was always provenance, never analysis).
+- **Status.** Accepted / Implemented — 2026-12-12.
+
+### ADR L3 — Buy Me a Coffee as a fixed, non-gating launchpad action
+
+- **Decision.** The launchpad model no longer depends on license state.
+  `buildLaunchpadOptions()` takes no state and returns a **fixed** list: `analyze-cwd`,
+  `analyze-remote`, `settings`, `status` (Doctor), `help`, **`coffee`** ("Buy Me a Coffee",
+  hint *optional support*), `quit`. The `activate` / `buy` / `restore` / `deactivate` actions,
+  their screens, and `DEFAULT_STORE_URL` / `DEFAULT_RESTORE_URL` are removed.
+  `formatReadinessLine` drops the tier segment (`AI: … · cwd: …`), and the Doctor report drops
+  the License line.
+- **Behavior.** `runCoffee` resolves the URL as `COMMIT_WHISPER_COFFEE_URL` (trimmed, non-empty,
+  read in `cli/` and injected as `LaunchpadDeps.coffeeUrl`) or else the default
+  `https://buymeacoffee.com/georgiosnikitas`. With no injected opener it prints the URL.
+  Otherwise it prints *"Opening Buy Me a Coffee in your browser…"* and calls `openUrl`, and on
+  failure prints *"Could not open a browser — visit: <url>"*. It always returns `continue`
+  (back to the menu). All of this is stderr chrome, so the stdout report never bleeds.
+- **No new integration.** The opener `cli/` injects is the existing `defaultOpenBrowser`
+  (`cli/open-browser.ts`) already used for HTML auto-open (Story 4.5) — the support link adds
+  no dependency, no network call by commit-whisper, and no new I/O module.
+- **Boundaries.** The URL is read from env only in `cli/` (hexagonal rule intact). It is not a
+  secret and never enters `RunConfig`, `--show-config`, Report JSON, or any rendered report.
+  Headless / single-shot paths never surface it. Reports carry **no** support link in this
+  increment (UX-DR10 report-footer link deferred).
+- **Status.** Accepted / Implemented — 2026-12-12.
+
+**Follow-ups (non-blocking):**
+
+- **UX designer (Sally).** MENUS.md / EXPERIENCE.md still describe licensed/unlicensed menu
+  states and license screens. Reconcile them to the fixed menu and the tier-less header/Doctor
+  when those drafts are next finalized.
+- **Closed by L1:** the deferred "headless license-validation TTL / offline-grace policy" and
+  "license offline-grace UX" items (*Gap Analysis* / *Readiness*) are **moot** — there is no
+  license to validate.
+
+**Superseded passages (kept verbatim as history; read through L1–L3):**
+
+- *Project Context Analysis* — the Free-tier 100-commit cap, "Execution & Licensing (FR-14–16)",
+  paid-license network use, and "license enforcement that fails safe".
+- *Exit-Code Enum (FR-15)* and *C4* — code **8 License-gate failure**; *Communication / Format
+  patterns* — "`exitCode` (1–8)" now reads 1–7.
+- *C1* — the config home holding a "cached license activation-instance id".
+- *C3* and *Decision Impact Analysis* — the gate band "license gate → provider preflight →
+  retrieve" (now preflight → retrieve) and "(8) license gate (I3)" in the build sequence.
+- *I3 — License Enforcement* (whole section).
+- *RunConfig Contract* — the `entitlement` field and the `licenseKey`-absent note; *Input Source
+  Matrix* — the `licenseKey` row; *Action / Mode Flags* — `license activate` / `deactivate` and
+  the Buy / Restore door.
+- *Key Architecture Rulings* — the config home's license cache and the Free-tier date-then-cap
+  "100 most-recent" ordering (now `maxCommits` only).
+- *Alignment Fix Pass* — "License lifecycle reconciled to PRD FR-14 / FR-16".
+- *Project Structure* — `license/` in the source-dir list, the requirements → component rows
+  (FR-16 → `src/license/`), the directory tree (`license/`, `cli.ts` license subcommands,
+  `run.ts` license gate, `config-home.ts` license cache), the Lemon Squeezy test double, and the
+  *External Integrations* Lemon Squeezy entry.
+
 ## Implementation Patterns & Consistency Rules
 
 These rules exist so that multiple AI agents implementing different stories produce
